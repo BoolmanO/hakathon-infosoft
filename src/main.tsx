@@ -1,9 +1,37 @@
-import { invoke } from "@tauri-apps/api/core";
-import Database from "@tauri-apps/plugin-sql";
-import { useSyncExternalStore, useState } from "react";
+import BookOpen from "lucide-react/icons/book-open";
+import CalendarDays from "lucide-react/icons/calendar-days";
+import FolderOpen from "lucide-react/icons/folder-open";
+import GraduationCap from "lucide-react/icons/graduation-cap";
+import ListChecks from "lucide-react/icons/list-checks";
+import Map from "lucide-react/icons/map";
+import Repeat from "lucide-react/icons/repeat";
+import SettingsIcon from "lucide-react/icons/settings";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { FlashcardReviewPage } from "./pages/FlashcardReview";
+import { CurrentModule } from "@/components/CurrentModule";
+import { KnowledgeBase } from "@/components/KnowledgeBase";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { DiagnosticsPage } from "@/pages/DiagnosticsPage";
+import { FlashcardReviewPage, initialReviewQueue } from "@/pages/FlashcardReview";
+import { LearningPage } from "@/pages/LearningPage";
+import { LessonPage } from "@/pages/LessonPage";
+import { RoadmapPage } from "@/pages/RoadmapPage";
+import { Settings } from "@/pages/Settings";
 import "./styles.css";
+
+const sections = [
+  { id: "learning", href: "#/", label: "Обучение", Icon: GraduationCap, iconColor: "text-primary" },
+  { id: "roadmap", href: "#/roadmap", label: "Роадмап", Icon: Map, iconColor: "text-library" },
+  { id: "lesson", href: "#/lesson", label: "Урок", Icon: BookOpen, iconColor: "text-lesson" },
+  { id: "review", href: "#/review", label: "Повторение", Icon: Repeat, iconColor: "text-review" },
+  { id: "diagnostics", href: "#/diagnostics", label: "Диагностика", Icon: ListChecks, iconColor: "text-primary" },
+] as const;
+
+const sidebarItemClassName =
+  "relative flex min-h-8 items-center justify-center gap-2 rounded-md text-sm text-muted hover:bg-fill hover:text-ink sm:justify-start sm:px-2.5 max-sm:focus-visible:after:absolute max-sm:focus-visible:after:inset-x-3 max-sm:focus-visible:after:bottom-1 max-sm:focus-visible:after:h-0.5 max-sm:focus-visible:after:bg-ink";
+const navLinkClassName = `${sidebarItemClassName} aria-[current=page]:bg-primary-soft aria-[current=page]:font-semibold aria-[current=page]:text-primary`;
+const cardCountFormatter = new Intl.PluralRules("ru");
+const cardForms = { zero: "карточек", one: "карточка", two: "карточки", few: "карточки", many: "карточек", other: "карточек" };
 
 function subscribeToLocation(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
@@ -11,68 +39,108 @@ function subscribeToLocation(onChange: () => void) {
 }
 
 function getPage() {
-  return window.location.hash === "#/review" ? "review" : "home";
-}
-
-function HomePage() {
-  const [checking, setChecking] = useState(false);
-  const [status, setStatus] = useState("");
-
-  async function checkDesktop() {
-    setChecking(true);
-    setStatus("");
-
-    try {
-      const response = await invoke<string>("greet");
-      const database = Database.get("sqlite:kerno.db");
-      await database.select(
-        "SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH $1 LIMIT 1",
-        ["kerno"],
-      );
-      setStatus(`${response} Поиск SQLite FTS5 работает.`);
-    } catch (error) {
-      console.error("Desktop check failed", error);
-      setStatus("Не удалось проверить Rust и SQLite.");
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  return (
-    <main className="page-container py-[clamp(2rem,12vh,6rem)]">
-      <h1 className="mb-6 text-[clamp(2rem,8vw,4.5rem)] font-bold tracking-[-0.055em]">
-        Привет, Kerno!
-      </h1>
-      <button type="button" disabled={checking} onClick={checkDesktop}>
-        {checking ? "Проверяем…" : "Проверить Rust и SQLite"}
-      </button>
-      <p className="my-4 leading-normal" role="status">{status}</p>
-    </main>
-  );
+  const hash = window.location.hash;
+  if (hash === "#/knowledge") return "knowledge";
+  if (hash === "#/settings") return "settings";
+  return sections.find((section) => section.href === hash)?.id ?? "learning";
 }
 
 function App() {
   const page = useSyncExternalStore(subscribeToLocation, getPage);
-  const navLinkClassName =
-    "rounded-md px-[clamp(0.25rem,2vw,0.75rem)] py-2 text-[0.875rem] font-semibold hover:bg-selected aria-[current=page]:bg-selected";
+  const [queue, setQueue] = useState(initialReviewQueue);
+  const dueCards = queue.length;
+  const today = `${dueCards} ${cardForms[cardCountFormatter.select(dueCards)]}`;
+  const pageTitle = page === "review" ? "Карточки повторения"
+    : page === "knowledge" ? "База знаний"
+    : page === "settings" ? "Настройки"
+    : sections.find((section) => section.id === page)?.label;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
+
+  useEffect(() => {
+    // A file dropped outside the library must not replace the current page.
+    function preventFileNavigation(event: DragEvent) {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    }
+    window.addEventListener("dragover", preventFileNavigation);
+    window.addEventListener("drop", preventFileNavigation);
+    return () => {
+      window.removeEventListener("dragover", preventFileNavigation);
+      window.removeEventListener("drop", preventFileNavigation);
+    };
+  }, []);
 
   return (
-    <>
-      <header className="border-b border-b-line bg-paper [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2">
-        <div className="page-container flex items-center gap-[clamp(1rem,5vw,2.5rem)] py-3">
-          <a className="text-[1.375rem] font-[750] tracking-[-0.06em]" href="#/">Kerno</a>
-          <nav className="flex gap-1" aria-label="Основная навигация">
-            <a className={navLinkClassName} href="#/" aria-current={page === "home" ? "page" : undefined}>
-              Главная
-            </a>
-            <a className={navLinkClassName} href="#/review" aria-current={page === "review" ? "page" : undefined}>
-              Повторение
-            </a>
+    <div className="grid min-h-dvh grid-cols-[3.5rem_minmax(0,1fr)] sm:grid-cols-[13rem_minmax(0,1fr)]">
+      <header className="sticky top-0 flex h-dvh flex-col self-start border-r border-line bg-surface px-1.5 py-2 sm:px-3 sm:py-3">
+        <a
+          className="flex min-h-8 shrink-0 items-center justify-center rounded-md text-lg font-semibold tracking-tight text-primary sm:justify-start sm:px-2.5"
+          href="#/"
+        >
+          <span aria-hidden="true" className="sm:hidden">K</span>
+          <span className="sr-only sm:not-sr-only">Kerno</span>
+        </a>
+
+        <div className="min-h-0 flex-1 overflow-y-auto py-2">
+          <nav className="flex flex-col gap-0.5" aria-label="Основная навигация">
+            <CurrentModule />
+            {sections.map(({ id, href, label, Icon, iconColor }) => (
+              <a key={id} className={navLinkClassName} href={href} aria-current={page === id ? "page" : undefined}>
+                <Icon aria-hidden="true" className={`size-4.5 shrink-0 ${iconColor}`} />
+                <span className="sr-only sm:not-sr-only">{label}</span>
+              </a>
+            ))}
           </nav>
+
+          <div className="mt-2 border-t border-line pt-2">
+            <a
+              className={`${navLinkClassName} ${page === "knowledge" ? "" : "sm:hidden"}`}
+              href="#/knowledge"
+              aria-current={page === "knowledge" ? "page" : undefined}
+            >
+              <FolderOpen aria-hidden="true" className="size-4.5 shrink-0 text-library" />
+              <span className="sr-only sm:not-sr-only">База знаний</span>
+            </a>
+            {page !== "knowledge" && (
+              <div className="hidden sm:block">
+                <KnowledgeBase compact />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="shrink-0 space-y-1 border-t border-line pt-2">
+          <a className={sidebarItemClassName} href="#/review" aria-label={`Сегодня к повторению: ${today}`}>
+            <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-review" />
+            <span aria-hidden="true" className="text-xs font-semibold text-review tabular-nums sm:hidden">{dueCards}</span>
+            <span className="hidden leading-tight sm:block">
+              <span className="block text-xs">Сегодня</span>
+              <span className="block text-xs font-semibold text-review tabular-nums">{today}</span>
+            </span>
+          </a>
+          <ThemeToggle className={`${sidebarItemClassName} w-full`} />
+          <a className={navLinkClassName} href="#/settings" aria-current={page === "settings" ? "page" : undefined}>
+            <SettingsIcon aria-hidden="true" className="size-4.5 shrink-0" />
+            <span className="sr-only sm:not-sr-only">Настройки</span>
+          </a>
         </div>
       </header>
-      {page === "review" ? <FlashcardReviewPage /> : <HomePage />}
-    </>
+
+      <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
+        <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>
+        {page === "learning" && <LearningPage />}
+        {page === "roadmap" && <RoadmapPage />}
+        {page === "lesson" && <LessonPage />}
+        {page === "review" && <FlashcardReviewPage queue={queue} setQueue={setQueue} />}
+        {page === "diagnostics" && <DiagnosticsPage />}
+        {page === "settings" && <Settings />}
+        {page === "knowledge" && (
+          <div className="panel"><KnowledgeBase /></div>
+        )}
+      </main>
+    </div>
   );
 }
 

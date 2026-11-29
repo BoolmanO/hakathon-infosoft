@@ -16,6 +16,7 @@
         "title": "Kerno",
         "width": 720,
         "height": 480,
+        "dragDropEnabled": false,
         "minWidth": 320,
         "minHeight": 240
       }

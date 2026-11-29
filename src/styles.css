@@ -1,18 +1,54 @@
 @import "tailwindcss" source(".");
 
-@theme {
-  --color-ink: #20312a;
-  --color-canvas: #f5f5eb;
-  --color-paper: #fdfdf8;
-  --color-line: #d5ddd0;
-  --color-selected: #e1ead8;
-  --color-muted: #526654;
-  --color-action: #20583e;
-  --color-action-hover: #16452f;
-  --color-action-ink: #f5f5eb;
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
 
-  --animate-card-in: card-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-deck-done: deck-done 0.35s ease-out;
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  --color-canvas: #f7f6fc;
+  --color-surface: #fdfcff;
+  --color-ink: #242139;
+  --color-muted: #58536c;
+  --color-line: #e1ddef;
+  --color-control-line: #817a97;
+  --color-fill: #eeebf7;
+  --color-fill-hover: #e4dff1;
+
+  --color-primary: #5344c2;
+  --color-primary-hover: #4535ac;
+  --color-primary-foreground: #fdfbff;
+  --color-primary-soft: #ede8ff;
+  --color-primary-line: #cfc3f7;
+  --color-library: #14695b;
+  --color-library-soft: #e7f7f0;
+  --color-library-line: #7ab8a7;
+  --color-review: #993568;
+  --color-review-soft: #fbeaf3;
+  --color-lesson: #8c4b18;
+  --color-lesson-soft: #fff1db;
+
+  --animate-card-in: card-in 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-deck-done: deck-done 350ms ease-out;
+  --animate-ratings-in: ratings-in 120ms ease-out var(--card-flip-duration) backwards;
+
+  @keyframes ratings-in {
+    from {
+      visibility: hidden;
+      opacity: 0;
+    }
+    to {
+      visibility: visible;
+      opacity: 1;
+    }
+  }
 
   @keyframes card-in {
     from {
@@ -39,29 +75,59 @@
 
 @layer base {
   :root {
-    @apply scheme-light-dark bg-canvas font-[system-ui,sans-serif] leading-[normal] text-ink;
-  }
+    --card-flip-duration: 580ms;
+    @apply scheme-light bg-canvas font-sans text-ink;
+    accent-color: var(--color-primary);
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --color-ink: #e9eee4;
-      --color-canvas: #18251e;
-      --color-paper: #212f25;
-      --color-line: #425349;
-      --color-selected: #364839;
-      --color-muted: #bbcab9;
-      --color-action: #b6d5a6;
-      --color-action-hover: #d0e6c5;
-      --color-action-ink: #192c21;
+    @variant dark {
+      @apply scheme-dark;
+      --color-canvas: #171624;
+      --color-surface: #211e30;
+      --color-ink: #eeebf8;
+      --color-muted: #bcb5d0;
+      --color-line: #3d3650;
+      --color-control-line: #847b9d;
+      --color-fill: #2c273e;
+      --color-fill-hover: #39324e;
+
+      --color-primary: #b9aaff;
+      --color-primary-hover: #cbbfff;
+      --color-primary-foreground: #211549;
+      --color-primary-soft: #302550;
+      --color-primary-line: #564578;
+      --color-library: #84e1c8;
+      --color-library-soft: #1c3534;
+      --color-library-line: #487f72;
+      --color-review: #f1a6cc;
+      --color-review-soft: #3b273e;
+      --color-lesson: #f3be7c;
+      --color-lesson-soft: #382b28;
     }
   }
 
-  button {
-    @apply cursor-pointer rounded-md border border-transparent bg-action px-4 py-2.5 font-semibold text-action-ink;
-    @apply enabled:hover:bg-action-hover focus-visible:outline-2 focus-visible:-outline-offset-4 disabled:cursor-wait;
+  :where(a, button) {
+    @apply select-none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :where(a, button):focus-visible {
+    @apply outline-none underline underline-offset-4;
+  }
+
+  :where(a, button):focus-visible > span {
+    @apply underline underline-offset-4;
   }
 }
 
-@utility page-container {
-  @apply mx-auto max-w-[44rem] px-[clamp(1.25rem,6vw,3rem)];
+@utility page-title {
+  @apply text-3xl leading-tight font-semibold tracking-tight sm:text-4xl;
+}
+
+@utility panel {
+  @apply rounded-xl border border-line bg-surface p-5 sm:p-7;
+}
+
+@utility control {
+  @apply min-h-11 cursor-pointer rounded-md border border-control-line bg-surface px-3.5 py-2 text-sm font-medium;
+  @apply enabled:hover:bg-fill disabled:cursor-wait disabled:text-muted;
 }
