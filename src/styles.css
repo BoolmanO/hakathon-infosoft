@@ -1,8 +1,14 @@
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
-  color: #20312a;
-  background: #f5f5eb;
+  --ink: #20312a;
+  --canvas: #f5f5eb;
+  --paper: #fdfdf8;
+  --line: #d5ddd0;
+  --selected: #e1ead8;
+  --muted: #526654;
+  color: var(--ink);
+  background: var(--canvas);
 }
 
 body {
@@ -20,6 +26,115 @@ h1 {
   margin: 0 0 1.5rem;
   font-size: clamp(2rem, 8vw, 4.5rem);
   letter-spacing: -0.055em;
+}
+
+.topbar {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 5vw, 2.5rem);
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: 0.75rem clamp(1.25rem, 6vw, 3rem);
+  box-sizing: border-box;
+}
+
+.topbar a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.wordmark {
+  font-size: 1.375rem;
+  font-weight: 750;
+  letter-spacing: -0.06em;
+}
+
+.topbar nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.topbar nav a {
+  padding: 0.5rem clamp(0.25rem, 2vw, 0.75rem);
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.topbar nav a:hover,
+.topbar nav a[aria-current="page"] {
+  background: var(--selected);
+}
+
+.topbar a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.review {
+  padding-block: clamp(1.5rem, 6vh, 3rem);
+}
+
+.review-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.review h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  letter-spacing: -0.045em;
+}
+
+.review-count,
+.card-label {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.flashcard {
+  padding: clamp(1rem, 5vw, 2rem);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--muted);
+  border-radius: 0.75rem;
+  background: var(--paper);
+}
+
+.card-label {
+  margin: 0 0 0.25rem;
+}
+
+.flashcard h2 {
+  margin: 0 0 1.25rem;
+  font-size: clamp(1.25rem, 5vw, 1.75rem);
+  line-height: 1.25;
+}
+
+.card-solution {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+}
+
+.card-explanation {
+  margin: 0.25rem 0 1rem;
+  line-height: 1.5;
+}
+
+.rating-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.5rem;
 }
 
 button {
@@ -52,8 +167,12 @@ button:disabled {
 
 @media (prefers-color-scheme: dark) {
   :root {
-    color: #e9eee4;
-    background: #18251e;
+    --ink: #e9eee4;
+    --canvas: #18251e;
+    --paper: #212f25;
+    --line: #425349;
+    --selected: #364839;
+    --muted: #bbcab9;
   }
 
   button {
