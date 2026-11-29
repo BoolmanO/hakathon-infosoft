@@ -22,7 +22,7 @@ export function LessonPage({ lesson }: { lesson: LessonView }): ReactElement {
           ) : (
             <Button type="button" onClick={() => document.getElementById("lesson-quiz")?.focus()}>К мини-тесту</Button>
           )}
-          <Button asChild variant="outline"><a href="#/roadmap">К роадмапу</a></Button>
+          <Button asChild variant="outline"><a href="#/roadmap">К курсу</a></Button>
         </div>
       </article>
       <div id="lesson-quiz" tabIndex={-1}>

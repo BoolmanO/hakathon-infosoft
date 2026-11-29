@@ -39,7 +39,7 @@ export function LearningPage({ course, lesson }: { course: CourseInfo; lesson: L
         {lesson && <p className="mt-2 text-sm leading-relaxed text-muted">{lesson.summary}</p>}
         <Button className="mt-4" asChild>
           <a href={lesson ? `#/lesson/${lesson.id}` : "#/roadmap"}>
-            <span>{lesson ? "Продолжить урок" : "Открыть роадмап"}</span>
+            <span>{lesson ? "Продолжить урок" : "Открыть курс"}</span>
             <ArrowRight aria-hidden="true" />
           </a>
         </Button>

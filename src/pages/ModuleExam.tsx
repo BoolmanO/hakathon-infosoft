@@ -17,7 +17,7 @@ export function ModuleExam({ module }: { module?: RoadmapModule }): ReactElement
           onSubmit={(answers, attemptId) => learning.submitExam(module.id, assessment.questions.map(({ id }) => id), answers, attemptId)}
         />
       )}
-      <a href="#/roadmap" className="inline-block text-sm text-primary underline underline-offset-4">К роадмапу</a>
+      <a href="#/roadmap" className="inline-block text-sm text-primary underline underline-offset-4">К курсу</a>
     </div>
   );
 }

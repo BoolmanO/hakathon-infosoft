@@ -24,7 +24,7 @@ import "./styles.css";
 
 const sections = [
   { id: "learning", href: "#/", label: "Обучение", Icon: GraduationCap, iconColor: "text-primary" },
-  { id: "roadmap", href: "#/roadmap", label: "Роадмап", Icon: Map, iconColor: "text-library" },
+  { id: "roadmap", href: "#/roadmap", label: "Курс", Icon: Map, iconColor: "text-library" },
   { id: "lesson", href: "#/lesson", label: "Урок", Icon: BookOpen, iconColor: "text-lesson" },
   { id: "review", href: "#/review", label: "Повторение", Icon: Repeat, iconColor: "text-review" },
   { id: "diagnostics", href: "#/diagnostics", label: "Диагностика", Icon: ListChecks, iconColor: "text-primary" },
@@ -166,7 +166,7 @@ function App() {
         {page === "lesson" && (selectedLesson
           ? <LessonPage key={selectedLesson.id} lesson={selectedLesson} />
           : <a className="text-primary underline underline-offset-4" href="#/roadmap">
-              {entityId ? "Урок не найден. К роадмапу" : "Все уроки пройдены. К роадмапу"}
+              {entityId ? "Урок не найден. К курсу" : "Все уроки пройдены. К курсу"}
             </a>)}
         {page === "exam" && <ModuleExam key={entityId} module={modules.find(({ id }) => id === entityId)} />}
         {page === "review" && <FlashcardReviewPage queue={queue} />}
