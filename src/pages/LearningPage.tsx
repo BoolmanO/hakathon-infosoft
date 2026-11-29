@@ -29,6 +29,8 @@ export function LearningPage() {
     }
   }
 
+
+
   return (
     <div className="space-y-5">
       <section className="panel border-primary-line bg-primary-soft" aria-labelledby="next-lesson">

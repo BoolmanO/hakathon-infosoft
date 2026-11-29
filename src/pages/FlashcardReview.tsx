@@ -8,16 +8,24 @@ import {
   type SetStateAction,
 } from "react";
 import {
+  loadDueFlashcardsFromDb,
   newCardState,
   previewIntervals,
   Rating,
+  recordReviewInDb,
   reviewCard,
+  seedTestFlashcardInDb,
+  type FlashcardRow,
   type FsrsCardState,
   type Grade,
-} from "@/services/fsrs";
+} from "../services/fsrs";
+
 
 type ReviewCard = {
   id: string;
+  course_id: string;
+  lesson_id: string | null;
+  source_type: string;
   topic: string;
   question: string;
   answer: string;
@@ -26,11 +34,15 @@ type ReviewCard = {
   fsrs: FsrsCardState;
 };
 
+
 function createInitialCards(): ReviewCard[] {
   const now = new Date();
   return [
     {
       id: "demo-1",
+      course_id: "demo-course",
+      lesson_id: null,
+      source_type: "EXAM_MISTAKE",
       topic: "производные",
       question: "Чему равна производная x⁴?",
       answer: "4x³",
@@ -43,6 +55,9 @@ function createInitialCards(): ReviewCard[] {
     },
     {
       id: "demo-2",
+      course_id: "demo-course",
+      lesson_id: null,
+      source_type: "KEY_TAKEAWAY",
       topic: "производные",
       question: "Чему равна производная x²?",
       answer: "2x",
@@ -55,6 +70,9 @@ function createInitialCards(): ReviewCard[] {
     },
     {
       id: "demo-3",
+      course_id: "demo-course",
+      lesson_id: null,
+      source_type: "KEY_TAKEAWAY",
       topic: "производные",
       question: "Чему равна производная sin x?",
       answer: "cos x",
@@ -67,6 +85,45 @@ function createInitialCards(): ReviewCard[] {
     },
   ];
 }
+
+
+function mapDbRowToReviewCard(row: FlashcardRow): ReviewCard {
+  const lines = row.back_md
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return {
+    id: row.id,
+    course_id: row.course_id,
+    lesson_id: row.lesson_id,
+    source_type: row.source_type,
+    topic:
+      row.source_type === "EXAM_MISTAKE"
+        ? "ошибка контрольной"
+        : row.source_type === "KEY_TAKEAWAY"
+          ? "ключевой тезис"
+          : "повторение",
+    question: row.front_md,
+    answer: lines.at(0) ?? row.back_md,
+    points: lines.slice(1),
+    source: "База знаний Kerno (SQLite)",
+    fsrs: {
+      due: row.due,
+      stability: row.stability,
+      difficulty: row.difficulty,
+      elapsed_days: row.elapsed_days,
+      scheduled_days: row.scheduled_days,
+      reps: row.reps,
+      lapses: row.lapses,
+      state: row.state,
+      last_review: row.last_review,
+      learning_steps: row.learning_steps,
+    },
+  };
+}
+
+
 
 const ratings = [
   { grade: Rating.Again as Grade, label: "Снова" },
@@ -99,13 +156,32 @@ export function FlashcardReviewPage({
   setQueue: Dispatch<SetStateAction<number[]>>;
 }) {
   const [cards, setCards] = useState<ReviewCard[]>(() => createInitialCards());
+  const [isDbBacked, setIsDbBacked] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [lastFeedback, setLastFeedback] = useState<{ label: string; dueText: string } | null>(null);
   const sessionButton = useRef<HTMLButtonElement>(null);
 
+  const loadFromSqlite = useCallback(async () => {
+    try {
+      const dbRows = await loadDueFlashcardsFromDb();
+      if (dbRows.length > 0) {
+        const mapped = dbRows.map(mapDbRowToReviewCard);
+        setCards(mapped);
+        setIsDbBacked(true);
+        setQueue(mapped.map((_, index) => index));
+      }
+    } catch {
+      // Остаёмся на демо-колоде, если БД ещё пуста или открыто вне Tauri
+    }
+  }, [setQueue]);
+
+  useEffect(() => {
+    void loadFromSqlite();
+  }, [loadFromSqlite]);
+
   const total = cards.length;
   const completed = total - queue.length;
-  const currentIndex = queue[0];
+  const currentIndex = queue.at(0);
   const card = currentIndex !== undefined ? cards[currentIndex] : undefined;
   const isDone = queue.length === 0;
   const wasDone = useRef(isDone);
@@ -113,10 +189,30 @@ export function FlashcardReviewPage({
   const intervals = useMemo(() => (card ? previewIntervals(card.fsrs) : null), [card]);
 
   const rate = useCallback(
-    (grade: Grade, label: (typeof ratings)[number]["label"]) => {
+    async (grade: Grade, label: (typeof ratings)[number]["label"]) => {
       if (currentIndex === undefined || !card) return;
       const now = new Date();
       const { state: nextFsrs } = reviewCard(card.fsrs, grade, now);
+
+      if (isDbBacked) {
+        try {
+          await recordReviewInDb(
+            {
+              ...nextFsrs,
+              id: card.id,
+              course_id: card.course_id,
+              lesson_id: card.lesson_id,
+              front_md: card.question,
+              back_md: [card.answer, ...card.points].join("\n"),
+              source_type: card.source_type,
+            },
+            grade,
+            now,
+          );
+        } catch (error) {
+          console.error("Ошибка сохранения оценки в kerno.db:", error);
+        }
+      }
 
       setRevealed(false);
       setLastFeedback({
@@ -135,8 +231,48 @@ export function FlashcardReviewPage({
 
       sessionButton.current?.focus();
     },
-    [card, currentIndex, setQueue],
+    [card, currentIndex, isDbBacked, setQueue],
   );
+
+  useEffect(() => {
+    if (wasDone.current !== isDone) {
+      wasDone.current = isDone;
+      sessionButton.current?.focus();
+    }
+  }, [isDone]);
+
+  useEffect(() => {
+    if (isDone) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.repeat || event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        if (target.isContentEditable || target.closest("a, button, input, textarea, select, summary")) {
+          return;
+        }
+      }
+
+      if (event.code === "Space") {
+        event.preventDefault();
+        setRevealed((value) => !value);
+        return;
+      }
+
+      if (revealed && ["1", "2", "3", "4"].includes(event.key)) {
+        const item = ratings[Number(event.key) - 1];
+        if (item) {
+          event.preventDefault();
+          void rate(item.grade, item.label);
+        }
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isDone, revealed, rate]);
+
 
   useEffect(() => {
     if (wasDone.current !== isDone) {
@@ -317,6 +453,26 @@ export function FlashcardReviewPage({
           <p className="mt-1 text-sm text-muted">
             Мы напомним о каждой карточке в нужный момент, чтобы ничего не забылось.
           </p>
+          <button
+            type="button"
+            className="control text-xs"
+            onClick={async () => {
+              try {
+                await seedTestFlashcardInDb();
+                await loadFromSqlite();
+              } catch (err) {
+                console.error("Ошибка теста БД:", err);
+                setLastFeedback({
+                  label: "Ошибка БД",
+                  dueText: String(err),
+                });
+              }
+            }}
+          >
+            + Тест записи в БД
+          </button>
+
+
           <button
             ref={sessionButton}
             className="control mt-4 bg-fill enabled:hover:bg-fill-hover"

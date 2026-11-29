@@ -10,6 +10,7 @@ import {
   type RecordLogItem,
 } from "ts-fsrs";
 
+
 /**
  * Сервис повторений поверх ts-fsrs.
  * Состояние карточки хранится плоско, в колонках таблицы flashcards.
@@ -167,8 +168,65 @@ export function isDue(state: FsrsCardState, now: Date = new Date()): boolean {
 // Методы работы с SQLite (kerno.db) для сохранения прогресса и ошибок тестов
 // ============================================================================
 
+interface DbFlashcardRow {
+  id: string;
+  course_id: string;
+  lesson_id: string | null;
+  front_md: string;
+  back_md: string;
+  source_type: string;
+  due_at: string;
+  stability: number;
+  difficulty: number;
+  elapsed_days: number;
+  scheduled_days: number;
+  reps: number;
+  lapses: number;
+  state: number;
+  last_review: string | null;
+}
+
+/** Загружает карточки из SQLite, у которых наступил срок повторения (due_at <= now). */
+export async function loadDueFlashcardsFromDb(
+  courseId?: string,
+  now: Date = new Date(),
+): Promise<FlashcardRow[]> {
+  const db = await Database.load("sqlite:kerno.db");
+  const isoNow = now.toISOString();
+
+  const rows = courseId
+    ? await db.select<DbFlashcardRow[]>(
+        `SELECT * FROM flashcards WHERE course_id = $1 AND due_at <= $2 ORDER BY due_at ASC`,
+        [courseId, isoNow],
+      )
+    : await db.select<DbFlashcardRow[]>(
+        `SELECT * FROM flashcards WHERE due_at <= $1 ORDER BY due_at ASC`,
+        [isoNow],
+      );
+
+  return rows.map((row) => ({
+    id: row.id,
+    course_id: row.course_id,
+    lesson_id: row.lesson_id,
+    front_md: row.front_md,
+    back_md: row.back_md,
+    source_type: row.source_type,
+    due: new Date(row.due_at),
+    stability: row.stability,
+    difficulty: row.difficulty,
+    elapsed_days: row.elapsed_days,
+    scheduled_days: row.scheduled_days,
+    reps: row.reps,
+    lapses: row.lapses,
+    state: normalizeState(row.state),
+    last_review: row.last_review ? new Date(row.last_review) : undefined,
+    learning_steps: 0,
+  }));
+}
+
+
 export async function saveFlashcardRow(row: FlashcardRow): Promise<void> {
-  const db = Database.get("sqlite:kerno.db");
+  const db = await Database.load("sqlite:kerno.db");
   await db.execute(
     `INSERT INTO flashcards (
       id, course_id, lesson_id, front_md, back_md, source_type,
@@ -210,7 +268,7 @@ export async function recordReviewInDb(
   grade: Grade,
   reviewedAt: Date = new Date(),
 ): Promise<void> {
-  const db = Database.get("sqlite:kerno.db");
+  const db = await Database.load("sqlite:kerno.db");
   await saveFlashcardRow(row);
   await db.execute(
     `INSERT INTO review_logs (id, card_id, rating, reviewed_at) VALUES ($1, $2, $3, $4)`,
@@ -241,3 +299,24 @@ export async function createCardFromExamMistake(params: {
 
 export { Rating, State };
 export type { Grade };
+
+
+/** Тестовая функция для проверки реальной записи в kerno.db */
+export async function seedTestFlashcardInDb(): Promise<void> {
+  const db = await Database.load("sqlite:kerno.db");
+  const nowIso = new Date().toISOString();
+
+  // Создаём родительский курс, чтобы выполнилось ограничение FOREIGN KEY (course_id)
+  await db.execute(
+    `INSERT OR IGNORE INTO courses (id, title, goal, status, created_at)
+     VALUES ($1, $2, $3, $4, $5)`,
+    ["test-course", "Тестовый курс FSRS", "Проверка SQLite", "ACTIVE", nowIso],
+  );
+
+  await createCardFromExamMistake({
+    courseId: "test-course",
+    questionPrompt: "Тест SQLite: чему равна производная ln(x)?",
+    correctAnswer: "1/x",
+    explanation: "Стандартная табличная производная натурального логарифма.",
+  });
+}
