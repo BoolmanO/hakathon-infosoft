@@ -11,16 +11,14 @@ export async function parseFile(
   bytes: Uint8Array
 ): Promise<ParsedChunk[]> {
   const lowerFilename = filename.toLowerCase();
-
   if (lowerFilename.endsWith(".pdf")) {
     return parsePdf(bytes);
-  }
-
+    }   
   if (
     !lowerFilename.endsWith(".txt") &&
     !lowerFilename.endsWith(".md")
   ) {
-    throw new Error("Поддерживаются только .txt, .md и .pdf файлы");
+    throw new Error("Пока поддерживаются только .txt;.md файлы и .pdf");
   }
 
   const text = new TextDecoder("utf-8").decode(bytes);
