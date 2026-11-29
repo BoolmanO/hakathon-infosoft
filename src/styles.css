@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  color: #20312a;
+  background: #f5f5eb;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  box-sizing: border-box;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 12vh, 6rem) clamp(1.25rem, 6vw, 3rem);
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2rem, 8vw, 4.5rem);
+  letter-spacing: -0.055em;
+}
+
+button {
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  padding: 0.625rem 1rem;
+  background: #20583e;
+  color: #f5f5eb;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+button:enabled:hover {
+  background: #16452f;
+}
+
+button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+button:disabled {
+  cursor: wait;
+}
+
+[role="status"] {
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #e9eee4;
+    background: #18251e;
+  }
+
+  button {
+    color: #192c21;
+    background: #b6d5a6;
+  }
+
+  button:enabled:hover {
+    background: #d0e6c5;
+  }
+}

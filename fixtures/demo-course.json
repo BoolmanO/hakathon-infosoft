@@ -1,0 +1,93 @@
+{
+  "course": {
+    "title": "Начало дифференциального исчисления",
+    "goal": "Находить производную степенной функции"
+  },
+  "document": {
+    "filename": "proizvodnye.pdf",
+    "search_query": "степенной",
+    "expected_page_number": 2
+  },
+  "diagnostic_result": {
+    "is_finished": true,
+    "profile": {
+      "known_topics": ["Линейная функция и наклон"],
+      "weak_topics": ["Правило степени"],
+      "estimated_level": 2
+    }
+  },
+  "course_plan": {
+    "course_summary": "От наклона прямой к производной степенной функции.",
+    "modules": [
+      {
+        "title": "Первые производные",
+        "description": "Скорость изменения функции и правило степени.",
+        "lessons": [
+          {
+            "title": "Линейная функция и наклон",
+            "objectives": ["Определять наклон прямой по коэффициенту при x"],
+            "skip_by_diagnostic": true
+          },
+          {
+            "title": "Правило степени",
+            "objectives": ["Применять правило степени для натурального показателя"],
+            "skip_by_diagnostic": false
+          }
+        ]
+      }
+    ]
+  },
+  "lesson": {
+    "title": "Правило степени",
+    "content_md": "# Правило степени\n\nДля натурального $n$ производная $x^n$ равна $nx^{n-1}$.\n\n$$\frac{d}{dx}x^n = nx^{n-1}$$\n\nНапример, для $f(x)=x^3$ получаем $f'(x)=3x^2$. [proizvodnye.pdf, стр. 2]",
+    "citations": [
+      {
+        "filename": "proizvodnye.pdf",
+        "page_number": 2,
+        "quote": "Производная степенной функции находится по правилу степени."
+      }
+    ],
+    "quiz": [
+      {
+        "id": "quiz-1",
+        "type": "mcq",
+        "prompt": "Чему равна производная $x^2$?",
+        "options": ["$x$", "$2x$", "$2x^2$", "$1$"],
+        "correct_answer": "$2x$"
+      },
+      {
+        "id": "quiz-2",
+        "type": "mcq",
+        "prompt": "Каким станет показатель степени в производной $x^5$?",
+        "options": ["$4$", "$5$", "$6$", "$0$"],
+        "correct_answer": "$4$"
+      },
+      {
+        "id": "quiz-3",
+        "type": "mcq",
+        "prompt": "Чему равна производная $x^3$?",
+        "options": ["$x^2$", "$3x$", "$3x^2$", "$3x^3$"],
+        "correct_answer": "$3x^2$"
+      }
+    ]
+  },
+  "module_exam": {
+    "example_question": {
+      "id": "exam-1",
+      "type": "mcq",
+      "prompt": "Чему равна производная $x^4$?",
+      "options": ["$4x^3$", "$4x^4$", "$x^3$", "$3x^4$"],
+      "correct_answer": "$4x^3$"
+    },
+    "example_mistake": {
+      "question_id": "exam-1",
+      "given_answer": "$4x^4$",
+      "explanation": "Показатель исходной степени становится коэффициентом, а показатель новой степени уменьшается на один."
+    }
+  },
+  "expected_flashcard": {
+    "source_type": "EXAM_MISTAKE",
+    "front_md": "Чему равна производная $x^4$?",
+    "back_md": "$4x^3$. Вынеси показатель 4 перед степенью и уменьши показатель на один."
+  }
+}

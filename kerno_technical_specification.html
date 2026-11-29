@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ТЗ: Kerno — Open-Source платформа адаптивного обучения</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    :root {
+      --bg: #0A0A0A;
+      --surface: #141414;
+      --surface-2: #171717;
+      --border: #262626;
+      --border-hover: #363636;
+      --text: #EDEDED;
+      --text-muted: #A1A1AA;
+      --accent: #10B981;
+      --accent-dim: rgba(16, 185, 129, 0.12);
+      --warn: #F59E0B;
+      --warn-dim: rgba(245, 158, 11, 0.12);
+      --danger: #EF4444;
+      --danger-dim: rgba(239, 68, 68, 0.12);
+      --info: #3B82F6;
+      --info-dim: rgba(59, 130, 246, 0.12);
+      --mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.65;
+      font-size: 15px;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    aside {
+      width: 280px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 28px 20px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .brand-name {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+      font-family: var(--mono);
+    }
+    .nav-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+    nav ul { list-style: none; }
+    nav li { margin-bottom: 4px; }
+    nav a {
+      display: block;
+      padding: 7px 10px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      transition: all 0.15s ease;
+    }
+    nav a:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    nav a.active {
+      background: var(--accent-dim);
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    /* Main */
+    main {
+      flex: 1;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 48px 56px 96px;
+    }
+
+    header.doc-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 28px;
+      margin-bottom: 40px;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .badge {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+    }
+    .badge.green { border-color: rgba(16,185,129,0.35); background: var(--accent-dim); color: var(--accent); }
+    .badge.blue { border-color: rgba(59,130,246,0.35); background: var(--info-dim); color: var(--info); }
+
+    h1 {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+      margin-bottom: 12px;
+    }
+    .lead {
+      font-size: 16px;
+      color: var(--text-muted);
+      max-width: 760px;
+    }
+
+    section {
+      margin-bottom: 56px;
+      scroll-margin-top: 28px;
+    }
+    h2 {
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      margin-bottom: 18px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    h2 .sec-num {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--accent);
+      background: var(--accent-dim);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    h3 {
+      font-size: 16.5px;
+      font-weight: 600;
+      margin: 24px 0 10px;
+      color: #F4F4F5;
+    }
+    p { margin-bottom: 12px; color: #D4D4D8; }
+    ul, ol { margin: 0 0 16px 22px; color: #D4D4D8; }
+    li { margin-bottom: 6px; }
+    strong { color: #FFFFFF; font-weight: 600; }
+
+    /* Cards & Callouts */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 16px 0;
+    }
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 20px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .callout {
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      background: var(--surface-2);
+      padding: 14px 18px;
+      border-radius: 6px;
+      margin: 16px 0;
+      font-size: 14px;
+    }
+    .callout.warn { border-left-color: var(--warn); background: rgba(245, 158, 11, 0.05); }
+    .callout.danger { border-left-color: var(--danger); background: rgba(239, 68, 68, 0.05); }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0 24px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      text-align: left;
+    }
+    th {
+      background: var(--surface);
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: #D4D4D8;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.015); }
+
+    /* Code */
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: #1E1E1E;
+      border: 1px solid var(--border);
+      padding: 1.5px 5px;
+      border-radius: 4px;
+      color: #E4E4E7;
+    }
+    pre {
+      background: #0F0F0F;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px 18px;
+      overflow-x: auto;
+      margin: 14px 0 20px;
+      line-height: 1.5;
+    }
+    pre code {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 12.5px;
+      color: #D4D4D8;
+    }
+
+    /* FR Block */
+    .fr-block {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .fr-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .fr-id {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-dim);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .fr-title { font-weight: 600; font-size: 15.5px; color: #FFF; }
+    .ac-title {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 12px 0 6px;
+      letter-spacing: 0.05em;
+    }
+
+    /* Mermaid */
+    .mermaid-box {
+      background: #0F0F0F;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      margin: 16px 0 24px;
+      overflow-x: auto;
+      text-align: center;
+    }
+
+    .tag-must { color: var(--accent); font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
+    .tag-out { color: var(--danger); font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
+
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside { width: 100%; height: auto; position: relative; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 28px 20px 64px; }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      aside { display: none; }
+      body { background: #FFF; color: #111; }
+      main { max-width: 100%; padding: 0; }
+      .card, .fr-block, pre, .mermaid-box { border-color: #CCC; background: #FAFAFA; color: #111; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div class="brand-name">Kerno</div>
+    </div>
+    <div class="brand-sub">SRS / Tech Spec v1.0 · MIT</div>
+    <div class="nav-label">Содержание</div>
+    <nav>
+      <ul>
+        <li><a href="#sec-1">1. Паспорт и Scope</a></li>
+        <li><a href="#sec-2">2. Архитектура системы</a></li>
+        <li><a href="#sec-3">3. Функциональные требования</a></li>
+        <li><a href="#sec-4">4. Модель данных (SQLite)</a></li>
+        <li><a href="#sec-5">5. Машины состояний</a></li>
+        <li><a href="#sec-6">6. AI-слой и JSON-контракты</a></li>
+        <li><a href="#sec-7">7. RAG: FTS5 + Query Expansion</a></li>
+        <li><a href="#sec-8">8. Edge Cases и NFR</a></li>
+        <li><a href="#sec-9">9. План на 6 человек</a></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="doc-header">
+      <div class="badges">
+        <span class="badge green">OPEN-SOURCE · MIT</span>
+        <span class="badge blue">TAURI v2 · LINUX &amp; WINDOWS</span>
+        <span class="badge">OPENAI-COMPATIBLE API</span>
+        <span class="badge">LOCAL-FIRST · SQLITE FTS5</span>
+      </div>
+      <h1>Техническое задание: Kerno</h1>
+      <p class="lead">
+        Self-hosted десктопная платформа для долгосрочного адаптивного изучения сложных дисциплин
+        (программирование, математика, физика, ИИ, психология и др.) с калибровкой уровня,
+        опорой на локальную литературу, ленивой генерацией уроков, контрольными работами и интервальным повторением FSRS.
+      </p>
+    </header>
+
+    <!-- SECTION 1 -->
+    <section id="sec-1">
+      <h2><span class="sec-num">01</span> Паспорт документа, Scope и Допущения</h2>
+      <div class="table-wrap">
+        <table>
+          <tbody>
+            <tr><td style="width: 240px;"><strong>Название проекта</strong></td><td>Kerno (рабочее название для open-source репозитория)</td></tr>
+            <tr><td><strong>Лицензия</strong></td><td>MIT License</td></tr>
+            <tr><td><strong>Целевые платформы</strong></td><td>Linux (AppImage / .deb / Arch) и Windows (.msi / .exe) через Tauri v2</td></tr>
+            <tr><td><strong>Стек</strong></td><td>Tauri v2 (тонкий Rust-слой) + React 18 + TypeScript + Tailwind CSS + SQLite (FTS5) + <code>ts-fsrs</code> + <code>pdfjs-dist</code> + KaTeX</td></tr>
+            <tr><td><strong>LLM-интеграция</strong></td><td>Любой OpenAI-compatible провайдер (<code>base_url</code>, <code>api_key</code>, <code>model_fast</code>, <code>model_smart</code>)</td></tr>
+            <tr><td><strong>Команда и дедлайн</strong></td><td>6 участников, MVP к четвергу (параллельная разработка с AI-ассистентами)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">In Scope (MVP) <span class="tag-must">MUST HAVE</span></div>
+          <ul>
+            <li>Локальное хранилище курсов, прогресса и файлов в SQLite.</li>
+            <li>Загрузка и индексация локальной литературы: <code>.pdf</code>, <code>.md</code>, <code>.txt</code>.</li>
+            <li>Входная адаптивная диагностика (10–15 вопросов).</li>
+            <li>Генерация дерева курса (Модули → Уроки) с пропуском освоенных тем.</li>
+            <li>Ленивая генерация уроков по клику с RAG-цитатами, кодом и формулами <strong>LaTeX</strong>.</li>
+            <li>Мини-тесты в конце каждого урока (3–5 вопросов).</li>
+            <li>Отдельный режим <strong>Контрольной работы по модулю</strong> (10 вопросов без подсказок).</li>
+            <li>Интервальное повторение (<strong>FSRS</strong>): автосоздание карточек из тезисов и ошибок.</li>
+            <li>OCR распознавание отсканированных PDF без текстового слоя за счет vision модели в шлюзе.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="card-title">Out of Scope (НЕ делаем в MVP) <span class="tag-out">EXCLUDED</span></div>
+          <ul>
+            <li>Авторизация, облачная синхронизация, мультипользовательский режим.</li>
+            <li>Автопоиск литературы в интернете (работаем только с локальными файлами и знаниями LLM).</li>
+            <li>Встроенный компилятор/песочница для запуска кода пользователя.</li>
+            <li>Поддержка форматов <code>.docx</code>, <code>.epub</code>, аудио и видео.</li>
+            <li>Локальные нейросети эмбеддингов (ONNX) и внешние векторные БД.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>Ключевое архитектурное решение (Тонкий Rust + TypeScript):</strong>
+        Rust-слой отвечает только за окно, системные диалоги, SQLite (<code>tauri-plugin-sql</code>) и HTTP-запросы без CORS (<code>tauri-plugin-http</code>).
+        Вся бизнес-логика, парсинг PDF, RAG-пайплайн, промпты, FSRS и рендер UI пишутся на <strong>TypeScript</strong>. Это убирает риск блокировок на компиляторе Rust и позволяет всей команде работать в одном языке.
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="sec-2">
+      <h2><span class="sec-num">02</span> Архитектура системы</h2>
+      <p>
+        Приложение построено по принципу <strong>Local-First</strong>: все данные, база знаний и история повторений хранятся локально на устройстве пользователя. Единственный внешний вызов — запросы к настроенному OpenAI-compatible API.
+      </p>
+
+      <div class="mermaid-box">
+        <div class="mermaid">
+flowchart LR
+    subgraph Desktop["Tauri v2 Desktop App (Linux / Windows)"]
+        UI["React + TS UI\n(Tailwind, KaTeX, Markdown)"]
+        Core["TS Core Services\n(Agents, FSRS, PDF Parser, RAG)"]
+        Rust["Thin Rust Layer\n(tauri-plugin-sql, tauri-plugin-http, fs)"]
+        DB[("SQLite + FTS5\n(kerno.db)")]
+    end
+    LLM["OpenAI-Compatible LLM API\n(/v1/chat/completions)"]
+
+    UI <--> Core
+    Core <--> Rust
+    Rust <--> DB
+    Rust <-->|"SSE Stream / JSON"| LLM
+        </div>
+      </div>
+
+      <h3>Последовательность: Ленивая генерация урока с RAG</h3>
+      <div class="mermaid-box">
+        <div class="mermaid">
+sequenceDiagram
+    actor User
+    participant UI as React UI
+    participant RAG as RAG Service (TS)
+    participant DB as SQLite FTS5
+    participant LLM as LLM Gateway
+
+    User->>UI: Клик по уроку (status = AVAILABLE)
+    UI->>DB: Обновить status = GENERATING
+    UI->>LLM: Query Expansion (тема урока -> 5-8 терминов)
+    LLM-->>RAG: ["термин1", "термин2", ...]
+    RAG->>DB: SELECT chunks WHERE chunks_fts MATCH query LIMIT 6
+    DB-->>RAG: Топ-6 релевантных чанков (с filename и page_num)
+    RAG->>LLM: Промпт Методиста (профиль + чанки + инструкция LaTeX)
+    LLM-->>UI: SSE Stream (теория урока в Markdown + LaTeX)
+    LLM-->>RAG: JSON мини-теста (3-5 вопросов) + тезисы
+    RAG->>DB: Сохранить урок (status = READY), квиз и чанки-цитаты
+    UI-->>User: Отображение готового урока и мини-теста
+        </div>
+      </div>
+    </section>
+<section id="sec-7">
+  <h2><span class="sec-num"></span> RAG-пайплайн: SQLite FTS5 + Query Expansion</h2>
+  <div class="callout">
+    <strong>Что такое RAG (Retrieval-Augmented Generation):</strong>
+    это способ заставить ИИ учить строго по твоему учебнику, а не «из головы». Скормить всю книгу на 500 страниц в один запрос нельзя (дорого и не влезет в контекст), поэтому перед генерацией урока мы находим в книге только нужные абзацы и подкладываем их в промпт.
+  </div>
+  <p>В нашем проекте это работает в 4 шага:</p>
+  <ol>
+    <li><strong>Нарезка (при загрузке файла):</strong> <code>.pdf</code>, <code>.md</code> или <code>.txt</code> режется на куски (чанки) примерно по 1200 символов с запоминанием номера страницы и кладётся в локальную таблицу <code>SQLite FTS5</code> — встроенный в базу быстрый поисковик по тексту.</li>
+    <li><strong>Подбор слов (Query Expansion):</strong> когда пользователь открывает урок (например, «Цикл событий в Python»), быстрая модель (<code>model_fast</code>) за секунду накидывает 5–8 ключевых терминов и синонимов на русском и английском (<code>event loop</code>, <code>asyncio</code>, <code>корутина</code>, <code>очередь задач</code>).</li>
+    <li><strong>Поиск по базе (BM25):</strong> <code>SQLite FTS5</code> мгновенно ищет эти термины в загруженной книге и достаёт <strong>топ-6 самых подходящих кусков текста</strong> вместе с названием файла и номером страницы.</li>
+    <li><strong>Сборка урока:</strong> эти 6 кусков вклеиваются в промпт Агенту-Методисту с инструкцией: «Объясни тему, опираясь на эти фрагменты, и поставь ссылки <code>[файл.pdf, стр. N]</code>».</li>
+  </ol>
+  <p>
+    В итоге получаем точную теорию по учебнику и реальные ссылки на страницы — при этом без векторных баз, скачивания локальных нейросетей и зависимости от <code>/v1/embeddings</code> на стороне API.
+  </p>
+</section>
+    <!-- SECTION 3 -->
+    <section id="sec-3">
+      <h2><span class="sec-num">03</span> Функциональные требования (FR)</h2>
+
+      <div class="fr-block">
+        <div class="fr-head">
+          <span class="fr-id">FR-01</span>
+          <span class="fr-title">Настройка LLM-провайдера</span>
+        </div>
+        <p>Пользователь задаёт параметры подключения к любому OpenAI-compatible API в экране настроек.</p>
+        <ul>
+          <li>Поля: <code>Base URL</code> (например, <code>https://api.example.com/v1</code>), <code>API Key</code>, <code>Model Fast</code> (для диагностики, Query Expansion, карточек), <code>Model Smart</code> (для Архитектора, Методиста, Контрольных).</li>
+          <li>Кнопка «Проверить подключение» отправляет минимальный тестовый запрос и выводит статус (OK / HTTP-код ошибки).</li>
+        </ul>
+        <div class="ac-title">Acceptance Criteria</div>
+        <ul>
+          <li>Без валидных настроек кнопка создания курса перенаправляет на экран настроек.</li>
+          <li>Настройки сохраняются в таблице <code>settings</code> и переживают перезапуск приложения.</li>
+        </ul>
+      </div>
+
+      <div class="fr-block">
+        <div class="fr-head">
+          <span class="fr-id">FR-02</span>
+          <span class="fr-title">Создание курса и загрузка локальной литературы</span>
+        </div>
+        <p>Пользователь указывает название/тему дисциплины, цель обучения (опционально) и прикрепляет локальные файлы: <code>.pdf</code>, <code>.md</code>, <code>.txt</code>.</p>
+        <ul>
+          <li><code>.pdf</code> парсится постранично через <code>pdfjs-dist</code> с сохранением номера страницы.</li>
+          <li><code>.md</code> и <code>.txt</code> читаются как UTF-8 и режутся по заголовкам/абзацам.</li>
+          <li>Текст разбивается на чанки (~1200 символов с перекрытием 200 символов) и индексируется в <code>chunks_fts</code> (SQLite FTS5).</li>
+        </ul>
+        <div class="ac-title">Acceptance Criteria</div>
+        <ul>
+          <li>Отображается прогресс-бар индексации файла.</li>
+          <li>Если в PDF нет текстового слоя (скан), система показывает понятное предупреждение и не падает.</li>
+          <li>Курс можно создать и без файлов (тогда RAG отключается, опора на знания модели).</li>
+        </ul>
+      </div>
+
+      <div class="fr-block">
+        <div class="fr-head">
+          <span class="fr-id">FR-03</span>
+          <span class="fr-title">Входная адаптивная диагностика (10–15 вопросов)</span>
+        </div>
+        <p>Перед построением плана Агент-Диагност проводит калибровку уровня пользователя.</p>
+        <ul>
+          <li>Лимит: минимум <strong>10</strong>, максимум <strong>15</strong> вопросов</li>
+          <li>Адаптивность: сложность каждого следующего вопроса (<code>1..5</code>) корректируется на основе предыдущего ответа.</li>
+          <li>Формат вопросов: выбор 1 варианта из 4 (MCQ) или короткий открытый ответ (проверяется LLM).</li>
+          <li>Кнопка «Не знаю» позволяет не угадывать и сразу фиксировать пробел.</li>
+        </ul>
+        <div class="ac-title">Acceptance Criteria</div>
+        <ul>
+          <li>Отображается прогресс (например, «Вопрос 6 из ~12»).</li>
+          <li>По завершении формируется и сохраняется JSON-профиль знаний: <code>known_topics</code>, <code>weak_topics</code>, <code>estimated_level</code>.</li>
+        </ul>
+      </div>
+
+      <div class="fr-block">
+        <div class="fr-head">
+          <span class="fr-id">FR-04</span>
+          <span class="fr-title">Агент-Архитектор (Построение дерева курса)</span>
+        </div>
+        <p>На основе темы, профиля диагностики и оглавления загруженных файлов генерируется скелет курса.</p>
+        <ul>
+          <li>Структура: <strong>несколько модулей</strong>, в каждом модуле <strong>несколько уроков</strong> + финальная контрольная работа по модулю. LLM сама выберет сколько модулей/уроков</li>
+          <li>Уроки по темам из <code>known_topics</code> получают статус <code>SKIPPED_BY_DIAGNOSTIC</code> (их можно открыть вручную, но они не блокируют прогресс).</li>
+          <li>Визуализация на фронте: интерактивный роадмап/дерево с индикаторами статусов и прогрессом по каждому модулю.</li>
+        </ul>
+        <div class="ac-title">Acceptance Criteria</div>
+        <ul>
+          <li>Контент уроков на этом этапе <strong>не генерируется</strong> (строго Lazy Generation).</li>
+          <li>Скелет курса сохраняется в SQLite за 1 запрос к LLM (Structured Output JSON).</li>
+        </ul>
+      </div>
+
+      <div class="fr-block">
+        <div class="fr-head">
+          <span class="fr-id">FR-05</span>
+          <span class="fr-title">Агент-Методист (Ленивая генерация уроков + LaTeX + RAG)</span>
+        </div>
+        <p>При клике на урок со статусом <code>AVAILABLE</code> система генерирует учебный материал и кэширует его в БД.</p>
+        <ul>
+          <li>Поддержка полного Markdown: заголовки, списки, таблицы, блоки кода с подсветкой синтаксиса.</li>
+          <li>Обязательная поддержка <strong>LaTeX</strong> (через <code>remark-math</code> + <code>rehype-katex</code>): инлайн-формулы <code>$...$</code> и блочные <code>$$...$$</code>.</li>
+          <li>Если к курсу прикреплены файлы, агент включает ссылки на источники в формате <code>[filename.pdf, стр. 42]</code>.</li>
+          <li>Внизу урока генерируется мини-тест из <strong>3–5 вопросов</strong> на проверку понимания. + возможность попросить еще вопросов</li>
+        </ul>
+        <div class="ac-title">Acceptance Criteria</div>
+        <ul>
+          <li>Повторное открытие урока загружает его мгновенно из SQLite без обращения к LLM.</li>
+          <li>Потоковый вывод (SSE) отображает текст урока по мере генерации.</li>
+          <li>Все формулы LaTeX рендерятся корректно без «сырых» долларов.</li>
+        </ul>
+      </div>
+
+      <div class="fr-block">
+        <div class="fr-head">
+          <span class="fr-id">FR-06</span>
+          <span class="fr-title">Режим «Контрольная работа по модулю» (КР)</span>
+        </div>
+        <p>Отдельный экзаменационный режим для проверки усвоения всего модуля целиком.</p>
+        <ul>
+          <li>Доступен после завершения (или пропуска по диагностике) всех уроков модуля.</li>
+          <li>Состоит из <strong>5-25 вопросов</strong> (смесь MCQ и коротких задач/открытых вопросов) по всем темам модуля.</li>
+          <li>Во время прохождения подсказки и возврат к теории скрыты.</li>
+          <li>По завершении: расчёт итогового балла (0–100%), порог зачёта — <strong>70%</strong>, разбор каждой ошибки с объяснением.</li>
+        </ul>
+        <div class="ac-title">Acceptance Criteria</div>
+        <ul>
+          <li>Каждый неверный ответ в КР автоматически создаёт карточку интервального повторения (с тегом модуля).</li>
+          <li>Пользователь может пересдать КР — генерируется новый набор вопросов, история попыток сохраняется.</li>
+        </ul>
+      </div>
+
+      <div class="fr-block">
+        <div class="fr-head">
+          <span class="fr-id">FR-07</span>
+          <span class="fr-title">Интервальное повторение (FSRS)</span>
+        </div>
+        <p>Встроенный движок карточек для долгосрочного закрепления материала на базе алгоритма <strong>FSRS</strong> (библиотека <code>ts-fsrs</code>).</p>
+        <ul>
+          <li>Источники карточек: (1) 2–3 ключевых тезиса после завершения каждого урока, (2) все ошибки из мини-тестов и контрольных работ.</li>
+          <li>Отдельная вкладка «Повторение на сегодня» со счётчиком просроченных/текущих карточек (<code>due_at &lt;= now()</code>).</li>
+          <li>Интерфейс: лицевая сторона (вопрос, поддержка LaTeX/кода) → кнопка «Показать ответ» → 4 кнопки оценки FSRS: <strong>Снова (1)</strong>, <strong>Трудно (2)</strong>, <strong>Хорошо (3)</strong>, <strong>Легко (4)</strong> с отображением расчётного интервала.</li>
+        </ul>
+        <div class="ac-title">Acceptance Criteria</div>
+        <ul>
+          <li>После нажатия оценки пересчитываются поля FSRS (<code>stability</code>, <code>difficulty</code>, <code>due_at</code>, <code>state</code>) и пишется запись в <code>review_logs</code>.</li>
+          <li>Поддерживаются горячие клавиши: <code>Space</code> (перевернуть), <code>1 / 2 / 3 / 4</code> (оценка).</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="sec-4">
+      <h2><span class="sec-num">04</span> Модель данных (SQLite + FTS5)</h2>
+      <p>Единая локальная база данных <code>kerno.db</code>. Все миграции применяются автоматически при старте приложения.</p>
+<pre><code>-- 1. Настройки приложения (LLM API, пресеты)
+CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- 2. Курсы
+CREATE TABLE courses (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    goal TEXT,
+    status TEXT NOT NULL DEFAULT 'DRAFT', -- DRAFT | DIAGNOSTIC | PLAN_GENERATING | ACTIVE | COMPLETED
+    knowledge_profile_json TEXT,          -- JSON от Агента-Диагноста
+    created_at TEXT NOT NULL
+);
+
+-- 3. Загруженные документы (база знаний курса)
+CREATE TABLE documents (
+    id TEXT PRIMARY KEY,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    file_type TEXT NOT NULL,              -- pdf | md | txt
+    total_chunks INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+-- 4. Чанки документов + виртуальная таблица FTS5 для поиска
+CREATE TABLE document_chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    course_id TEXT NOT NULL,
+    page_number INTEGER,                  -- NULL для md/txt
+    content TEXT NOT NULL
+);
+
+CREATE VIRTUAL TABLE chunks_fts USING fts5(
+    content,
+    course_id UNINDEXED,
+    document_id UNINDEXED,
+    page_number UNINDEXED,
+    content='document_chunks',
+    content_rowid='id',
+    tokenize='unicode61'
+);
+
+-- 5. Модули курса
+CREATE TABLE modules (
+    id TEXT PRIMARY KEY,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    order_index INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT
+);
+
+-- 6. Уроки (ленивая генерация)
+CREATE TABLE lessons (
+    id TEXT PRIMARY KEY,
+    module_id TEXT NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+    order_index INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    objectives_json TEXT,                 -- Цели урока от Архитектора
+    status TEXT NOT NULL DEFAULT 'AVAILABLE', -- AVAILABLE | SKIPPED_BY_DIAGNOSTIC | GENERATING | READY | FAILED | COMPLETED
+    content_md TEXT,                      -- Сгенерированный Markdown + LaTeX
+    citations_json TEXT,                  -- Ссылки на страницы PDF
+    quiz_json TEXT,                       -- Мини-тест (3-5 вопросов)
+    quiz_score INTEGER
+);
+
+-- 7. Контрольные работы по модулям
+CREATE TABLE module_exams (
+    id TEXT PRIMARY KEY,
+    module_id TEXT NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'NOT_STARTED', -- NOT_STARTED | IN_PROGRESS | PASSED | FAILED
+    questions_json TEXT,
+    answers_json TEXT,
+    score_percent INTEGER,
+    completed_at TEXT
+);
+
+-- 8. Карточки интервального повторения (FSRS)
+CREATE TABLE flashcards (
+    id TEXT PRIMARY KEY,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    lesson_id TEXT REFERENCES lessons(id) ON DELETE SET NULL,
+    front_md TEXT NOT NULL,
+    back_md TEXT NOT NULL,
+    source_type TEXT NOT NULL,            -- LESSON_THESIS | QUIZ_MISTAKE | EXAM_MISTAKE
+    -- Поля ts-fsrs:
+    due_at TEXT NOT NULL,
+    stability REAL NOT NULL DEFAULT 0,
+    difficulty REAL NOT NULL DEFAULT 0,
+    elapsed_days INTEGER NOT NULL DEFAULT 0,
+    scheduled_days INTEGER NOT NULL DEFAULT 0,
+    reps INTEGER NOT NULL DEFAULT 0,
+    lapses INTEGER NOT NULL DEFAULT 0,
+    state INTEGER NOT NULL DEFAULT 0,     -- 0=New, 1=Learning, 2=Review, 3=Relearning
+    last_review TEXT
+);
+
+-- 9. Лог повторений (для аналитики и графика прогресса)
+CREATE TABLE review_logs (
+    id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL,              -- 1=Again, 2=Hard, 3=Good, 4=Easy
+    reviewed_at TEXT NOT NULL
+);</code></pre>
+    <div>* Если что правки в бд по мере разработки программы - норм</div>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="sec-5">
+      <h2><span class="sec-num">05</span> Машины состояний (State Machines)</h2>
+      <p>Строгий контроль переходов исключает баги с двойным кликом, зависшими лоадерами и битыми уроками.</p>
+
+      <h3>Жизненный цикл урока (Lesson State)</h3>
+      <div class="mermaid-box">
+        <div class="mermaid">
+stateDiagram-v2
+    [*] --> SKIPPED_BY_DIAGNOSTIC : Тема подтверждена на диагностике
+    [*] --> AVAILABLE : Тема требует изучения
+    SKIPPED_BY_DIAGNOSTIC --> GENERATING : Пользователь открыл вручную
+    AVAILABLE --> GENERATING : Клик по уроку (lock UI)
+    GENERATING --> READY : Успешная генерация и кэш в БД
+    GENERATING --> FAILED : Ошибка API / таймаут / битый JSON
+    FAILED --> GENERATING : Кнопка «Повторить»
+    READY --> COMPLETED : Мини-тест пройден
+        </div>
+      </div>
+
+      <h3>Жизненный цикл контрольной работы (Module Exam State)</h3>
+      <div class="mermaid-box">
+        <div class="mermaid">
+stateDiagram-v2
+    [*] --> NOT_STARTED
+    NOT_STARTED --> IN_PROGRESS : Старт КР (генерация вопросов)
+    IN_PROGRESS --> PASSED : score >= 70%
+    IN_PROGRESS --> FAILED : score < 70% (ошибки -> FSRS)
+    FAILED --> IN_PROGRESS : Пересдача КР
+    PASSED --> IN_PROGRESS : Повторная тренировка
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="sec-6">
+      <h2><span class="sec-num">06</span> Спецификация AI-слоя и JSON-контракты</h2>
+      <p>
+        Все структурированные ответы LLM валидируются на клиенте через <strong>Zod</strong>. При невалидном JSON выполняется 1 автоматический retry с передачей текста ошибки валидации обратно в модель.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Агент</th>
+              <th>Модель</th>
+              <th>Режим</th>
+              <th>Входные данные</th>
+              <th>Выходной контракт</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Диагност</strong></td>
+              <td><code>model_fast</code></td>
+              <td>JSON</td>
+              <td>Тема, история вопросов/ответов (1..15)</td>
+              <td>Следующий вопрос + сложность, либо <code>is_finished: true</code> + профиль знаний</td>
+            </tr>
+            <tr>
+              <td><strong>Архитектор</strong></td>
+              <td><code>model_smart</code></td>
+              <td>JSON</td>
+              <td>Тема, цель, профиль знаний, список файлов</td>
+              <td>Дерево: <code>modules[] -> lessons[]</code> с флагом <code>skip_by_diagnostic</code></td>
+            </tr>
+            <tr>
+              <td><strong>Методист</strong></td>
+              <td><code>model_smart</code></td>
+              <td>SSE + JSON</td>
+              <td>Цели урока, профиль, топ-6 RAG чанков</td>
+              <td>1) Поток Markdown + LaTeX; 2) JSON мини-теста и 2–3 карточек-тезисов</td>
+            </tr>
+            <tr>
+              <td><strong>Экзаменатор</strong></td>
+              <td><code>model_smart</code></td>
+              <td>JSON</td>
+              <td>Названия и тезисы всех уроков модуля</td>
+              <td>Массив из 10 вопросов КР (MCQ + открытые) + эталонные ответы</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Пример JSON-контракта: Агент-Архитектор</h3>
+<pre><code>{
+  "course_summary": "Персональный курс по асинхронному Python с упором на внутреннее устройство event loop.",
+  "modules": [
+    {
+      "title": "Модуль 1. Основы конкурентности",
+      "description": "Потоки, процессы, GIL и зачем нужен event loop.",
+      "lessons": [
+        {
+          "title": "GIL и отличие IO-bound от CPU-bound задач",
+          "objectives": ["Понять ограничения GIL", "Различать типы нагрузок"],
+          "skip_by_diagnostic": true
+        },
+        {
+          "title": "Корутины, генераторы и цикл событий",
+          "objectives": ["Написать базовую корутину", "Разобрать yield from и await"],
+          "skip_by_diagnostic": false
+        }
+      ]
+    }
+  ]
+}</code></pre>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="sec-7">
+      <h2><span class="sec-num">07</span> RAG-пайплайн: SQLite FTS5 + Query Expansion</h2>
+      <p>
+        Чтобы приложение работало с любым OpenAI-compatible ключом (без зависимости от <code>/v1/embeddings</code>) и не требовало скачивания тяжёлых локальных моделей, используется гибридная схема:
+      </p>
+      <ol>
+        <li><strong>Индексация:</strong> при загрузке <code>.pdf</code> / <code>.md</code> / <code>.txt</code> текст режется на чанки по ~1200 символов (overlap 200) и пишется в <code>document_chunks</code> + синхронизируется триггером в <code>chunks_fts</code>.</li>
+        <li><strong>Query Expansion:</strong> перед генерацией урока <code>model_fast</code> получает название и цели урока и возвращает массив из 5–8 ключевых терминов (на русском и английском).</li>
+        <li><strong>Поиск BM25:</strong> формируется FTS5-запрос вида <code>"event loop" OR корутина OR asyncio</code> с фильтрацией по <code>course_id</code>, выбираются топ-6 чанков по рангу <code>bm25(chunks_fts)</code>.</li>
+        <li><strong>Инъекция контекста:</strong> чанки передаются Агенту-Методисту с метаданными <code>[source: filename, page: N]</code> и строгой инструкцией цитировать их в тексте урока.</li>
+      </ol>
+    </section>
+
+    <!-- SECTION 8 -->
+    <section id="sec-8">
+      <h2><span class="sec-num">08</span> Матрица Edge Cases и Нефункциональные требования</h2>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Сценарий (Edge Case)</th>
+              <th>Ожидаемое поведение системы</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>PDF является сканом (0 символов текста)</td>
+              <td>Парсер определяет пустой вывод, показывает toast-предупреждение «Файл не содержит текстового слоя» и не добавляет пустые чанки. Приложение спрашивает разрешение на постраничное сканирование pdf-ки моделью с vision.</td>
+            </tr>
+            <tr>
+              <td>LLM вернула невалидный JSON или лишний текст вокруг JSON</td>
+              <td>Парсер вырезает блок между <code>{...}</code>, валидирует через Zod; при ошибке делает 1 повторный запрос с описанием ошибки. При повторном сбое переводит урок в <code>FAILED</code> с кнопкой Retry.</td>
+            </tr>
+            <tr>
+              <td>Пользователь закрыл приложение на 7-м вопросе диагностики</td>
+              <td>Промежуточные ответы сохраняются в локальном состоянии/БД; при возврате предлагается продолжить или начать заново.</td>
+            </tr>
+            <tr>
+              <td>Потеря интернета / HTTP 429 / 502 от провайдера</td>
+              <td>Экспоненциальная задержка (1 попытка через 3 сек), затем понятное сообщение об ошибке с HTTP-статусом. Локальные уроки и карточки FSRS продолжают работать оффлайн.</td>
+            </tr>
+            <tr>
+              <td>Сложные формулы LaTeX в ответах LLM</td>
+              <td>Системный промпт жёстко требует синтаксис <code>$...$</code> и <code>$$...$$</code> (запрещая <code>\(...\)</code> и <code>\[...\]</code>), плюс на фронте стоит препроцессор нормализации разделителей перед KaTeX.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Нефункциональные требования (NFR)</h3>
+      <ul>
+        <li><strong>Безопасность:</strong> санитайзинг HTML в Markdown-рендерере (запрет сырого <code>&lt;script&gt;</code> / XSS).</li>
+        <li><strong>Производительность:</strong> индексация PDF на 100 страниц — не дольше 5 секунд; открытие кэшированного урока — &lt; 100 мс.</li>
+        <li><strong>Портируемость:</strong> сборка под Linux и Windows из одного репозитория без внешних сервисов (Docker не требуется).</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 9 -->
+    <section id="sec-9">
+      <h2><span class="sec-num">09</span> План разработки и распределение на 6 человек</h2>
+      <p>
+        Задачи разделены по независимым модулям и файлам, чтобы команда могла параллельно писать код с AI-ассистентами без постоянных merge-конфликтов.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Участник / Трек</th>
+              <th>Зона ответственности</th>
+              <th>Ключевые файлы / артефакты</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Тимлид / Интеграция</strong></td>
+              <td>Инициализация Tauri v2, настройка SQLite + FTS5 миграций, OpenAI-compatible клиент (SSE + retry), сборка билдов.</td>
+              <td><code>src-tauri/</code>, <code>src/db/</code>, <code>src/lib/llm.ts</code></td>
+            </tr>
+            <tr>
+              <td><strong>2. RAG и Парсинг</strong></td>
+              <td>Парсеры <code>.pdf</code> (<code>pdfjs-dist</code>), <code>.md</code>, <code>.txt</code>, чанкер, FTS5-поиск + Query Expansion.</td>
+              <td><code>src/services/rag/</code></td>
+            </tr>
+            <tr>
+              <td><strong>3. Агенты и Промпты</strong></td>
+              <td>Промпты и Zod-схемы для Диагноста, Архитектора, Методиста, Экзаменатора + генератора карточек.</td>
+              <td><code>src/services/agents/</code></td>
+            </tr>
+            <tr>
+              <td><strong>4. UI: Онбординг и Роадмап</strong></td>
+              <td>Экран настроек API, создание курса, загрузка файлов, UI адаптивной диагностики, дерево/роадмап курса.</td>
+              <td><code>src/pages/Settings.tsx</code>, <code>Diagnostic.tsx</code>, <code>CourseMap.tsx</code></td>
+            </tr>
+            <tr>
+              <td><strong>5. UI: Урок, LaTeX и КР</strong></td>
+              <td>Страница урока (Markdown + KaTeX + подсветка кода + цитаты), мини-тест, отдельный экран Контрольной работы.</td>
+              <td><code>src/pages/Lesson.tsx</code>, <code>ModuleExam.tsx</code></td>
+            </tr>
+            <tr>
+              <td><strong>6. FSRS и Повторение</strong></td>
+              <td>Интеграция <code>ts-fsrs</code>, автосоздание карточек из ошибок/тезисов, UI вкладки «Повторение на сегодня» + хоткеи.</td>
+              <td><code>src/services/fsrs.ts</code>, <code>src/pages/Review.tsx</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <strong>Чек-лист для демо в четверг (3 минуты):</strong>
+        1) Загрузить реальный PDF-учебник → 2) Пройти быструю диагностику (dev-пресет на 5 вопросов) → 3) Показать роадмап с пропущенной темой → 4) Кликнуть урок и показать стриминг теории с формулой LaTeX и ссылкой на страницу PDF → 5) Показать режим Контрольной работы и ошибиться в 1 вопросе → 6) Открыть вкладку FSRS и показать автоматически созданную карточку.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'dark',
+      themeVariables: {
+        primaryColor: '#171717',
+        primaryTextColor: '#EDEDED',
+        primaryBorderColor: '#10B981',
+        lineColor: '#52525B',
+        secondaryColor: '#141414',
+        tertiaryColor: '#0A0A0A'
+      }
+    });
+  </script>
+</body>
+</html>

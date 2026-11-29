@@ -1,0 +1,60 @@
+name: Desktop builds
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.artifact }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            artifact: kerno-linux-x64
+            path: kerno-linux-x64.tar.gz
+          - runner: windows-2025
+            artifact: kerno-windows-x64
+            path: src-tauri/target/release/bundle/nsis/*-setup.exe
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install Rust
+        run: rustup update stable
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libfuse2t64 patchelf xdg-utils
+
+      - run: npm ci
+
+      - name: Build desktop app
+        run: npm run tauri build -- --ci -- --locked
+
+      - name: Archive Linux executable and AppImage
+        if: runner.os == 'Linux'
+        run: |
+          mkdir artifacts
+          cp src-tauri/target/release/kerno src-tauri/target/release/bundle/appimage/*.AppImage artifacts/
+          tar -czf kerno-linux-x64.tar.gz -C artifacts .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
