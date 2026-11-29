@@ -19,8 +19,11 @@ const scheduler = fsrs(
   generatorParameters({
     enable_fuzz: false,
     enable_short_term: true,
+    learning_steps: ["25m", "1d"],
+    relearning_steps: ["20m"],
   }),
 );
+
 
 /** Поля FSRS, которые лежат в таблице flashcards. */
 export type FsrsCardState = {

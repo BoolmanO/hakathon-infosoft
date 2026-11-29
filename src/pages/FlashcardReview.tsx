@@ -206,8 +206,8 @@ export function FlashcardReviewPage({
           className="panel mb-4 flex items-center justify-between gap-3 bg-review-soft px-4 py-2.5 text-sm"
         >
           <p>
-            Оценка «<span className="font-semibold">{lastFeedback.label}</span>» · следующий показ:{" "}
-            <span className="font-semibold text-review">{lastFeedback.dueText}</span>
+            Закрепили («<span className="font-semibold">{lastFeedback.label}</span>») — напомним{" "}
+            <span className="font-semibold text-review">{lastFeedback.dueText}</span>, чтобы перенести в долговременную память
           </p>
           <button
             type="button"
@@ -215,7 +215,7 @@ export function FlashcardReviewPage({
             className="text-xs text-muted hover:text-ink"
             aria-label="Скрыть уведомление"
           >
-            ✕
+            
           </button>
         </div>
       )}
@@ -237,9 +237,6 @@ export function FlashcardReviewPage({
                   <h2 className="mt-3 text-xl leading-snug font-semibold tracking-tight sm:text-2xl">
                     {card.question}
                   </h2>
-                  <p className="mt-2 text-sm text-muted">
-                    Оптимальный интервал — {intervals[Rating.Good]}
-                  </p>
                   <div
                     className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 pt-3"
                     aria-hidden="true"
@@ -257,16 +254,19 @@ export function FlashcardReviewPage({
                   aria-hidden={!revealed}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm text-review">Ответ</p>
-                    <span className="text-xs text-muted">клавиши 1–4</span>
-                  </div>
-                  <p className="mt-1 text-xl font-semibold">{card.answer}</p>
-                  <ul className="mt-2 list-disc space-y-1 pl-4 text-sm leading-relaxed">
+                    <p className="text-base font-semibold text-review">Ответ :</p>
+                  </div>  
+                  <p className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
+                    {card.answer}
+                  </p>
+                  <ul className="mt-2.5 list-disc space-y-1 pl-4 text-sm leading-relaxed">
                     {card.points.map((point) => (
                       <li key={point}>{point}</li>
                     ))}
                   </ul>
-                  <p className="mt-2 text-sm text-muted">{card.source}</p>
+                  <p className="mt-2 text-sm text-muted">
+                     Оптимальный интервал повторения {intervals[Rating.Good]}
+                  </p>
                   <div className="mt-auto pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>Показать вопрос</span>
                   </div>
