@@ -1,93 +1,71 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
+import { ManualCardForm } from "@/components/ManualCardForm";
+import { Markdown } from "@/components/Markdown";
+import { useLearning } from "@/providers/learning";
+import type { CardSource, Flashcard, ReviewRating } from "@/providers/types";
 
-type ReviewCard = {
-  topic: string;
-  question: string;
-  answer: string;
-  points: string[];
-  source: string;
-  interval: string;
+const ratings = { 1: "Снова", 2: "Трудно", 3: "Хорошо", 4: "Легко" } as const;
+const sources: Record<CardSource, string> = {
+  LESSON_THESIS: "Тезис урока",
+  QUIZ_MISTAKE: "Ошибка в мини-тесте",
+  EXAM_MISTAKE: "Ошибка в контрольной",
+  MANUAL: "Своя карточка",
 };
 
-const demoCards: ReviewCard[] = [
-  {
-    topic: "производные",
-    question: "Чему равна производная x⁴?",
-    answer: "4x³",
-    points: [
-      "Показатель 4 становится коэффициентом.",
-      "Степень уменьшается на единицу: 4 − 1 = 3.",
-    ],
-    source: "Конспект «Степенные функции» · стр. 42",
-    interval: "3 дня",
-  },
-  {
-    topic: "производные",
-    question: "Чему равна производная x²?",
-    answer: "2x",
-    points: [
-      "Показатель 2 уходит в коэффициент.",
-      "Степень становится равной 1, а x¹ — это просто x.",
-    ],
-    source: "Конспект «Степенные функции» · стр. 40",
-    interval: "1 день",
-  },
-  {
-    topic: "производные",
-    question: "Чему равна производная sin x?",
-    answer: "cos x",
-    points: [
-      "Табличное значение, выводится через предел отношения приращений.",
-      "Знак не меняется: производная синуса — косинус, а не минус косинус.",
-    ],
-    source: "Конспект «Тригонометрические функции» · стр. 58",
-    interval: "9 дней",
-  },
-];
+const dueDate = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
 
-const ratings = [
-  { label: "Снова", interval: "< 10 мин" },
-  { label: "Трудно", interval: "1 день" },
-  { label: "Хорошо", interval: "3 дня" },
-  { label: "Легко", interval: "9 дней" },
-] as const;
+function formatInterval(dueAt: string, now: Date) {
+  const minutes = Math.max(1, Math.round((Date.parse(dueAt) - now.getTime()) / 60_000));
+  return minutes < 60 ? `${minutes} мин`
+    : minutes < 1440 ? `${Math.round(minutes / 60)} ч`
+    : `${Math.round(minutes / 1440)} дн.`;
+}
 
-export const initialReviewQueue = demoCards.map((_, index) => index);
 const faceClassName = "panel col-start-1 row-start-1 flex min-h-52 flex-col px-5 py-4 backface-hidden sm:px-6 sm:py-4";
 const faceControlClassName =
   "control inline-flex items-center bg-fill group-hover:bg-fill-hover group-has-[:focus-visible]:underline group-has-[:focus-visible]:underline-offset-4";
 
-export function FlashcardReviewPage({ queue, setQueue }: {
-  queue: number[];
-  setQueue: Dispatch<SetStateAction<number[]>>;
-}) {
-  const [revealed, setRevealed] = useState(false);
+export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactElement {
+  const learning = useLearning();
+  const [revealedId, setRevealedId] = useState<string>();
+  const [reviewed, setReviewed] = useState(0);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
   const sessionButton = useRef<HTMLButtonElement>(null);
+  const completion = useRef<HTMLHeadingElement>(null);
+  const focusAfterReview = useRef(false);
+  const completed = reviewed;
+  const total = completed + queue.length;
+  const card = queue[0];
+  const isDone = !card;
+  const revealed = card !== undefined && card.id === revealedId;
+  const now = new Date();
+  const intervals = revealed ? learning.previewReview(card.id, now) : [];
 
-  const total = demoCards.length;
-  const completed = total - queue.length;
-  const card = demoCards[queue[0]];
-  const isDone = queue.length === 0;
-  const wasDone = useRef(isDone);
-
-  function rate(label: (typeof ratings)[number]["label"]) {
-    setRevealed(false);
-    setQueue((current) => {
-      const [head, ...rest] = current;
-      return label === "Снова" && head !== undefined ? [...rest, head] : rest;
-    });
-    sessionButton.current?.focus();
+  async function rate(rating: ReviewRating) {
+    if (!card || !revealed || pending) return;
+    setPending(true);
+    try {
+      const updated = await learning.reviewCard(card.id, rating);
+      focusAfterReview.current = true;
+      setRevealedId(undefined);
+      setReviewed((count) => count + 1);
+      setMessage(`Следующее повторение · ${dueDate.format(new Date(updated.schedule.dueAt))}`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Не удалось сохранить оценку.");
+    } finally {
+      setPending(false);
+    }
   }
 
   useEffect(() => {
-    if (wasDone.current !== isDone) {
-      wasDone.current = isDone;
-      sessionButton.current?.focus();
-    }
-  }, [isDone]);
+    if (!focusAfterReview.current) return;
+    (sessionButton.current ?? completion.current)?.focus();
+    focusAfterReview.current = false;
+  }, [completed]);
 
   useEffect(() => {
-    if (isDone) return;
+    if (!card) return;
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.code !== "Space" || event.repeat || event.defaultPrevented) return;
@@ -97,19 +75,19 @@ export function FlashcardReviewPage({ queue, setQueue }: {
         if (target.isContentEditable || target.closest("a, button, input, textarea, select, summary")) return;
       }
       event.preventDefault();
-      setRevealed((value) => !value);
+      setRevealedId((value) => value === card.id ? undefined : card.id);
     }
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isDone]);
+  }, [card]);
 
   return (
-    <div>
+    <div className="space-y-3">
       <p className="mb-2 text-sm text-muted tabular-nums" role="status">
-        {isDone ? `Повторено ${total} из ${total}` : `Осталось ${queue.length} из ${total}`}
+        {total === 0 ? "На сегодня карточек нет" : isDone ? `Повторено ${total} из ${total}` : `Осталось ${queue.length} из ${total}`}
       </p>
-      <div
+      {total > 0 && <div
         className="mb-4 h-1 overflow-hidden rounded-full bg-line"
         role="progressbar"
         aria-label="Прогресс повторения"
@@ -120,21 +98,18 @@ export function FlashcardReviewPage({ queue, setQueue }: {
           className="h-full rounded-full bg-review motion-safe:transition-[width] motion-safe:duration-500 motion-safe:ease-out"
           style={{ width: `${(completed / total) * 100}%` }}
         />
-      </div>
+      </div>}
 
       {card ? (
         <section aria-label="Текущая карточка">
           <div className="group relative">
-            <div key={queue[0]} className="perspective-[1400px] motion-safe:animate-card-in">
+            <div key={card.id} className="perspective-[1400px] motion-safe:animate-card-in">
               <div
                 className={`grid transform-3d motion-safe:transition-transform motion-safe:duration-[var(--card-flip-duration)] motion-safe:ease-[cubic-bezier(0.3,0.8,0.3,1)] ${revealed ? "rotate-y-180" : ""}`}
               >
                 <div className={faceClassName} aria-hidden={revealed}>
-                  <p className="text-sm text-review capitalize">{card.topic}</p>
-                  <h2 className="mt-3 text-xl leading-snug font-semibold tracking-tight sm:text-2xl">
-                    {card.question}
-                  </h2>
-                  <p className="mt-2 text-sm text-muted">Текущий интервал — {card.interval}</p>
+                  <p className="text-sm text-review capitalize">{sources[card.sourceType]}</p>
+                  <div className="mt-3 font-semibold"><Markdown links={false}>{card.frontMd}</Markdown></div>
                   <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>
                       Показать ответ
@@ -145,13 +120,7 @@ export function FlashcardReviewPage({ queue, setQueue }: {
 
                 <div id="card-answer" className={`${faceClassName} rotate-y-180 bg-review-soft`} aria-hidden={!revealed}>
                   <p className="text-sm text-review">Ответ</p>
-                  <p className="mt-1 text-xl font-semibold">{card.answer}</p>
-                  <ul className="mt-2 list-disc space-y-1 pl-4 text-sm leading-relaxed">
-                    {card.points.map((point) => (
-                      <li key={point}>{point}</li>
-                    ))}
-                  </ul>
-                  <p className="mt-2 text-sm text-muted">{card.source}</p>
+                  <div className="mt-2"><Markdown links={false}>{card.backMd}</Markdown></div>
                   <div className="mt-auto pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>
                       Показать вопрос
@@ -168,7 +137,7 @@ export function FlashcardReviewPage({ queue, setQueue }: {
               aria-expanded={revealed}
               aria-controls="card-answer"
               aria-keyshortcuts="Space"
-              onClick={() => setRevealed((value) => !value)}
+              onClick={() => setRevealedId(revealed ? undefined : card.id)}
             >
               <span className="sr-only">{revealed ? "Показать вопрос" : "Показать ответ"}</span>
             </button>
@@ -180,15 +149,16 @@ export function FlashcardReviewPage({ queue, setQueue }: {
               role="group"
               aria-label="Оцените ответ"
             >
-              {ratings.map((item) => (
+              {intervals.map(({ rating, dueAt }) => (
                 <button
-                  key={item.label}
+                  key={rating}
                   className="control flex flex-col items-start gap-0.5 active:bg-fill-hover motion-safe:transition-[background-color,translate] motion-safe:hover:-translate-y-px"
                   type="button"
-                  onClick={() => rate(item.label)}
+                  disabled={pending}
+                  onClick={() => { void rate(rating); }}
                 >
-                  <span>{item.label}</span>
-                  <span className="text-xs text-muted tabular-nums">{item.interval}</span>
+                  <span>{ratings[rating]}</span>
+                  <span className="text-xs text-muted tabular-nums">{formatInterval(dueAt, now)}</span>
                 </button>
               ))}
             </div>
@@ -196,17 +166,13 @@ export function FlashcardReviewPage({ queue, setQueue }: {
         </section>
       ) : (
         <section className="panel motion-safe:animate-deck-done" aria-labelledby="completion-title">
-          <h2 id="completion-title" className="text-lg font-semibold">Все карточки повторены</h2>
-          <button
-            ref={sessionButton}
-            className="control mt-4 bg-fill enabled:hover:bg-fill-hover"
-            type="button"
-            onClick={() => setQueue(initialReviewQueue)}
-          >
-            Пройти заново
-          </button>
+          <h2 ref={completion} tabIndex={-1} id="completion-title" className="text-lg font-semibold">
+            {completed ? "Все карточки на сегодня повторены" : "Нет карточек к повторению"}
+          </h2>
         </section>
       )}
+      <p className="text-sm text-muted empty:hidden" role="status">{message}</p>
+      <ManualCardForm />
     </div>
   );
 }

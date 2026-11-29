@@ -1,0 +1,51 @@
+import { createEmptyCard, fsrs, type Card, type CardInput } from "ts-fsrs";
+import type { ReviewRating, ReviewSchedule } from "../types";
+
+const scheduler = fsrs({ enable_fuzz: false });
+
+function scheduleFromCard(card: Card): ReviewSchedule {
+  return {
+    dueAt: card.due.toISOString(),
+    lastReviewAt: card.last_review?.toISOString() ?? null,
+    stability: card.stability,
+    difficulty: card.difficulty,
+    elapsedDays: card.elapsed_days,
+    scheduledDays: card.scheduled_days,
+    learningSteps: card.learning_steps,
+    reps: card.reps,
+    lapses: card.lapses,
+    state: card.state,
+  };
+}
+
+function schedulerInput(schedule: ReviewSchedule): CardInput {
+  return {
+    due: schedule.dueAt,
+    last_review: schedule.lastReviewAt,
+    stability: schedule.stability,
+    difficulty: schedule.difficulty,
+    elapsed_days: schedule.elapsedDays,
+    scheduled_days: schedule.scheduledDays,
+    learning_steps: schedule.learningSteps,
+    reps: schedule.reps,
+    lapses: schedule.lapses,
+    state: schedule.state,
+  };
+}
+
+export function newSchedule(now: Date) {
+  return scheduleFromCard(createEmptyCard(now));
+}
+
+export function nextSchedule(schedule: ReviewSchedule, rating: ReviewRating, now: Date) {
+  return scheduleFromCard(scheduler.next(schedulerInput(schedule), now, rating).card);
+}
+
+export function previewSchedule(schedule: ReviewSchedule, now: Date) {
+  const preview = scheduler.repeat(schedulerInput(schedule), now);
+  return ([1, 2, 3, 4] as const).map((rating) => ({
+    rating,
+    dueAt: preview[rating].card.due.toISOString(),
+    scheduledDays: preview[rating].card.scheduled_days,
+  }));
+}

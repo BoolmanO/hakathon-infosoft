@@ -12,9 +12,12 @@ import { CurrentModule } from "@/components/CurrentModule";
 import { KnowledgeBase } from "@/components/KnowledgeBase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { DiagnosticsPage } from "@/pages/DiagnosticsPage";
-import { FlashcardReviewPage, initialReviewQueue } from "@/pages/FlashcardReview";
+import { FlashcardReviewPage } from "@/pages/FlashcardReview";
 import { LearningPage } from "@/pages/LearningPage";
 import { LessonPage } from "@/pages/LessonPage";
+import { ModuleExam } from "@/pages/ModuleExam";
+import { LearningContext, openLearning, useLearning } from "@/providers/learning";
+import { Button } from "@/components/ui/button";
 import { RoadmapPage } from "@/pages/RoadmapPage";
 import { Settings } from "@/pages/Settings";
 import "./styles.css";
@@ -38,26 +41,51 @@ function subscribeToLocation(onChange: () => void) {
   return () => window.removeEventListener("hashchange", onChange);
 }
 
-function getPage() {
-  const hash = window.location.hash;
-  if (hash === "#/knowledge") return "knowledge";
-  if (hash === "#/settings") return "settings";
-  return sections.find((section) => section.href === hash)?.id ?? "learning";
+function getRoute() {
+  return window.location.hash;
 }
 
 function App() {
-  const page = useSyncExternalStore(subscribeToLocation, getPage);
-  const [queue, setQueue] = useState(initialReviewQueue);
+  const learning = useLearning();
+  const route = useSyncExternalStore(subscribeToLocation, getRoute);
+  const [, section, entityId] = route.split("/");
+  const page = section === "knowledge" || section === "settings" || section === "exam" ? section
+    : sections.find(({ id }) => id === section)?.id ?? "learning";
+  const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
+  const course = learning.getCourse();
+  const modules = learning.getRoadmap();
+  const currentLesson = learning.getCurrentLesson();
+  const currentModule = modules.find((module) => module.id === currentLesson?.moduleId) ?? modules.at(-1);
+  const selectedLesson = page === "lesson" && entityId
+    ? modules.some(({ lessons }) => lessons.some(({ id }) => id === entityId))
+      ? learning.getLesson(entityId) : null
+    : currentLesson;
+  const [, setClockTick] = useState(0);
+  const now = new Date();
+  const queue = learning.listDueCards(now);
   const dueCards = queue.length;
   const today = `${dueCards} ${cardForms[cardCountFormatter.select(dueCards)]}`;
   const pageTitle = page === "review" ? "Карточки повторения"
     : page === "knowledge" ? "База знаний"
     : page === "settings" ? "Настройки"
-    : sections.find((section) => section.id === page)?.label;
+    : page === "exam" ? "Контрольная"
+    : sections.find(({ id }) => id === page)?.label;
+
+  useEffect(() => {
+    const scheduledAt = now.getTime();
+    const nextDue = snapshot.cards.reduce((next, { schedule }) => {
+      const due = Date.parse(schedule.dueAt);
+      return due > scheduledAt ? Math.min(due, next) : next;
+    }, Infinity);
+    if (!Number.isFinite(nextDue)) return;
+    const delay = Math.min(Math.max(0, nextDue - Date.now()), 2_147_483_647);
+    const timer = window.setTimeout(() => setClockTick((tick) => tick + 1), delay);
+    return () => window.clearTimeout(timer);
+  });
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [page]);
+  }, [route]);
 
   useEffect(() => {
     // A file dropped outside the library must not replace the current page.
@@ -85,9 +113,12 @@ function App() {
 
         <div className="min-h-0 flex-1 overflow-y-auto py-2">
           <nav className="flex flex-col gap-0.5" aria-label="Основная навигация">
-            <CurrentModule />
+            {currentModule && <CurrentModule module={currentModule} />}
             {sections.map(({ id, href, label, Icon, iconColor }) => (
-              <a key={id} className={navLinkClassName} href={href} aria-current={page === id ? "page" : undefined}>
+              <a key={id} className={navLinkClassName}
+                href={id === "lesson" && currentLesson ? `#/lesson/${currentLesson.id}` : href}
+                aria-current={page === id || (id === "roadmap" && page === "exam") ? "page" : undefined}
+              >
                 <Icon aria-hidden="true" className={`size-4.5 shrink-0 ${iconColor}`} />
                 <span className="sr-only sm:not-sr-only">{label}</span>
               </a>
@@ -130,10 +161,15 @@ function App() {
 
       <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
         <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>
-        {page === "learning" && <LearningPage />}
-        {page === "roadmap" && <RoadmapPage />}
-        {page === "lesson" && <LessonPage />}
-        {page === "review" && <FlashcardReviewPage queue={queue} setQueue={setQueue} />}
+        {page === "learning" && <LearningPage course={course} lesson={currentLesson} />}
+        {page === "roadmap" && <RoadmapPage course={course} modules={modules} />}
+        {page === "lesson" && (selectedLesson
+          ? <LessonPage key={selectedLesson.id} lesson={selectedLesson} />
+          : <a className="text-primary underline underline-offset-4" href="#/roadmap">
+              {entityId ? "Урок не найден. К роадмапу" : "Все уроки пройдены. К роадмапу"}
+            </a>)}
+        {page === "exam" && <ModuleExam key={entityId} module={modules.find(({ id }) => id === entityId)} />}
+        {page === "review" && <FlashcardReviewPage queue={queue} />}
         {page === "diagnostics" && <DiagnosticsPage />}
         {page === "settings" && <Settings />}
         {page === "knowledge" && (
@@ -144,4 +180,23 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+
+async function start() {
+  root.render(<p role="status" className="m-5 text-sm text-muted">Загружаем прогресс…</p>);
+  try {
+    const learning = await openLearning();
+    root.render(<LearningContext.Provider value={learning}><App /></LearningContext.Provider>);
+  } catch (error) {
+    console.error("Kerno learning initialization failed", error);
+    root.render(
+      <main className="m-5 space-y-3">
+        <h1 className="page-title">Kerno</h1>
+        <p role="alert">Не удалось открыть хранилище обучения.</p>
+        <Button type="button" onClick={() => { void start(); }}>Повторить</Button>
+      </main>,
+    );
+  }
+}
+
+void start();
