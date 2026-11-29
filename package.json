@@ -1,0 +1,24 @@
+{
+  "name": "hakathon-infosoft",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BoolmanO/hakathon-infosoft.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/BoolmanO/hakathon-infosoft/issues"
+  },
+  "homepage": "https://github.com/BoolmanO/hakathon-infosoft#readme",
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  }
+}
