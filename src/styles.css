@@ -1,186 +1,42 @@
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  --ink: #20312a;
-  --canvas: #f5f5eb;
-  --paper: #fdfdf8;
-  --line: #d5ddd0;
-  --selected: #e1ead8;
-  --muted: #526654;
-  color: var(--ink);
-  background: var(--canvas);
+@import "tailwindcss" source(".");
+
+@theme {
+  --color-ink: #20312a;
+  --color-canvas: #f5f5eb;
+  --color-paper: #fdfdf8;
+  --color-line: #d5ddd0;
+  --color-selected: #e1ead8;
+  --color-muted: #526654;
+  --color-action: #20583e;
+  --color-action-hover: #16452f;
+  --color-action-ink: #f5f5eb;
 }
 
-body {
-  margin: 0;
-}
-
-main {
-  box-sizing: border-box;
-  max-width: 44rem;
-  margin-inline: auto;
-  padding: clamp(2rem, 12vh, 6rem) clamp(1.25rem, 6vw, 3rem);
-}
-
-h1 {
-  margin: 0 0 1.5rem;
-  font-size: clamp(2rem, 8vw, 4.5rem);
-  letter-spacing: -0.055em;
-}
-
-.topbar {
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
-}
-
-.topbar-inner {
-  display: flex;
-  align-items: center;
-  gap: clamp(1rem, 5vw, 2.5rem);
-  max-width: 44rem;
-  margin-inline: auto;
-  padding: 0.75rem clamp(1.25rem, 6vw, 3rem);
-  box-sizing: border-box;
-}
-
-.topbar a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.wordmark {
-  font-size: 1.375rem;
-  font-weight: 750;
-  letter-spacing: -0.06em;
-}
-
-.topbar nav {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.topbar nav a {
-  padding: 0.5rem clamp(0.25rem, 2vw, 0.75rem);
-  border-radius: 0.375rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.topbar nav a:hover,
-.topbar nav a[aria-current="page"] {
-  background: var(--selected);
-}
-
-.topbar a:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-
-.review {
-  padding-block: clamp(1.5rem, 6vh, 3rem);
-}
-
-.review-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-bottom: 1rem;
-}
-
-.review h1 {
-  margin: 0;
-  font-size: clamp(1.75rem, 5vw, 2.5rem);
-  letter-spacing: -0.045em;
-}
-
-.review-count,
-.card-label {
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.flashcard {
-  padding: clamp(1rem, 5vw, 2rem);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--muted);
-  border-radius: 0.75rem;
-  background: var(--paper);
-}
-
-.card-label {
-  margin: 0 0 0.25rem;
-}
-
-.flashcard h2 {
-  margin: 0 0 1.25rem;
-  font-size: clamp(1.25rem, 5vw, 1.75rem);
-  line-height: 1.25;
-}
-
-.card-solution {
-  margin: 0;
-  font-size: 1.75rem;
-  font-weight: 600;
-}
-
-.card-explanation {
-  margin: 0.25rem 0 1rem;
-  line-height: 1.5;
-}
-
-.rating-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-  gap: 0.5rem;
-}
-
-button {
-  border: 1px solid transparent;
-  border-radius: 0.375rem;
-  padding: 0.625rem 1rem;
-  background: #20583e;
-  color: #f5f5eb;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-}
-
-button:enabled:hover {
-  background: #16452f;
-}
-
-button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
-}
-
-button:disabled {
-  cursor: wait;
-}
-
-[role="status"] {
-  line-height: 1.5;
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --ink: #e9eee4;
-    --canvas: #18251e;
-    --paper: #212f25;
-    --line: #425349;
-    --selected: #364839;
-    --muted: #bbcab9;
+    @apply scheme-light-dark bg-canvas font-[system-ui,sans-serif] leading-[normal] text-ink;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-ink: #e9eee4;
+      --color-canvas: #18251e;
+      --color-paper: #212f25;
+      --color-line: #425349;
+      --color-selected: #364839;
+      --color-muted: #bbcab9;
+      --color-action: #b6d5a6;
+      --color-action-hover: #d0e6c5;
+      --color-action-ink: #192c21;
+    }
   }
 
   button {
-    color: #192c21;
-    background: #b6d5a6;
+    @apply cursor-pointer rounded-md border border-transparent bg-action px-4 py-2.5 font-semibold text-action-ink;
+    @apply enabled:hover:bg-action-hover focus-visible:outline-2 focus-visible:-outline-offset-4 disabled:cursor-wait;
   }
+}
 
-  button:enabled:hover {
-    background: #d0e6c5;
-  }
+@utility page-container {
+  @apply mx-auto max-w-[44rem] px-[clamp(1.25rem,6vw,3rem)];
 }

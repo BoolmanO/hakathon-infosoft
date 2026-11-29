@@ -14,6 +14,10 @@ const demoCards = [
 ];
 
 const ratings = ["Снова", "Трудно", "Хорошо", "Легко"] as const;
+const flashcardClassName =
+  "rounded-xl border border-line border-t-[3px] border-t-muted bg-paper p-[clamp(1rem,5vw,2rem)]";
+const cardLabelClassName = "mb-1 text-[0.875rem] font-semibold text-muted";
+const cardHeadingClassName = "mb-5 text-[clamp(1.25rem,5vw,1.75rem)] leading-tight font-bold";
 
 export function FlashcardReviewPage() {
   const [remaining, setRemaining] = useState(demoCards);
@@ -28,24 +32,26 @@ export function FlashcardReviewPage() {
   }
 
   return (
-    <main className="review">
-      <div className="review-heading">
-        <h1>Карточки повторения</h1>
-        <span className="review-count" role="status">Осталось {remaining.length} из {demoCards.length}</span>
+    <main className="page-container py-[clamp(1.5rem,6vh,3rem)]">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+        <h1 className="text-[clamp(1.75rem,5vw,2.5rem)] font-bold tracking-[-0.045em]">Карточки повторения</h1>
+        <span className="text-[0.875rem] leading-normal font-semibold text-muted" role="status">
+          Осталось {remaining.length} из {demoCards.length}
+        </span>
       </div>
 
       {card ? (
-        <section className="flashcard" aria-label="Текущая карточка">
-          <p className="card-label">Вопрос</p>
-          <h2>{card.question}</h2>
+        <section className={flashcardClassName} aria-label="Текущая карточка">
+          <p className={cardLabelClassName}>Вопрос</p>
+          <h2 className={cardHeadingClassName}>{card.question}</h2>
           <div id="card-answer" hidden={!revealed}>
-            <p className="card-label">Ответ</p>
-            <p className="card-solution">{card.answer}</p>
-            <p className="card-explanation">{card.explanation}</p>
+            <p className={cardLabelClassName}>Ответ</p>
+            <p className="text-[1.75rem] font-semibold">{card.answer}</p>
+            <p className="mt-1 mb-4 leading-normal">{card.explanation}</p>
           </div>
 
           {revealed ? (
-            <div className="rating-options" role="group" aria-label="Оценить ответ">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2" role="group" aria-label="Оценить ответ">
               {ratings.map((rating) => (
                 <button key={rating} type="button" onClick={() => rate(rating)}>{rating}</button>
               ))}
@@ -57,8 +63,8 @@ export function FlashcardReviewPage() {
           )}
         </section>
       ) : (
-        <section className="flashcard" aria-label="Итог повторения">
-          <h2>Все карточки повторены</h2>
+        <section className={flashcardClassName} aria-label="Итог повторения">
+          <h2 className={cardHeadingClassName}>Все карточки повторены</h2>
           <button type="button" onClick={() => setRemaining(demoCards)}>Начать заново</button>
         </section>
       )}
