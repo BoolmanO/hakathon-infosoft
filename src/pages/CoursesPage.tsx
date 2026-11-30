@@ -8,6 +8,7 @@ import {
 } from "react";
 import Layers from "lucide-react/icons/layers";
 import Plus from "lucide-react/icons/plus";
+import { KernoMascot } from "@/components/KernoMascot";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { clarifyCourse, planCourse, type CourseQuestion } from "@/lib/llm";
@@ -293,13 +294,16 @@ export function CoursesPage(): ReactElement {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-6 text-center">
-      <div className="space-y-2">
-        <h2 className="page-title">Курсы</h2>
-        <p className="text-sm text-muted">
-          {courses.length === 0
-            ? "Пока нет ни одного курса. Добавьте первый."
-            : "Выберите курс, чтобы продолжить обучение, или добавьте новый."}
-        </p>
+      <div className="flex flex-col items-center gap-2">
+        <KernoMascot className="h-36 w-auto drop-shadow-sm" />
+        <div className="space-y-2">
+          <h2 className="page-title">Курсы</h2>
+          <p className="text-sm text-muted">
+            {courses.length === 0
+              ? "Пока нет ни одного курса. Добавьте первый."
+              : "Выберите курс, чтобы продолжить обучение, или добавьте новый."}
+          </p>
+        </div>
       </div>
 
       {courses.length > 0 && (
