@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "typecheck": "tsc -p tsconfig.rag.json"
   },
   "repository": {
     "type": "git",
@@ -21,5 +22,8 @@
   "dependencies": {
     "pdfjs-dist": "^6.5.438",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
   }
 }
