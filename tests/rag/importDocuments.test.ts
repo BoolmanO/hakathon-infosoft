@@ -8,6 +8,8 @@ import { importDocument } from "../../src/services/rag/importDocuments";
 import { searchChunks } from "../../src/services/rag/search";
 import type { RagSearchDatabase } from "../../src/services/rag/search";
 import type { TransactionalRagDatabase } from "../../src/services/rag/storage";
+import { retrieveContext } from "../../src/services/rag/retrieveContext";
+import { formatContext } from "../../src/services/rag/formatContext";
 
 test("Импорт PDF позволяет найти источник на странице 2", async (t) => {
   const sqlite = new DatabaseSync(":memory:");
@@ -123,4 +125,49 @@ assert.deepEqual(
   await searchChunks(db, "course-1", ["степенной"]),
   searchBefore
 );
+
+let modelCalls = 0;
+
+const chat = async () => {
+  modelCalls++;
+
+  return JSON.stringify([
+    "степенной",
+    "производная",
+    "derivative",
+    "power rule",
+    "дифференцирование",
+  ]);
+};
+
+const lesson = {
+  title: "Правило степени",
+  objectives: ["Найти производную степенной функции"],
+};
+
+const context = await retrieveContext(
+  db,
+  chat,
+  "course-1",
+  lesson
+);
+
+assert.equal(modelCalls, 1);
+assert.ok(context.length > 0 && context.length <= 6);
+
+const formatted = formatContext(context);
+
+assert.ok(
+  formatted.includes("[source: proizvodnye.pdf, page: 2]")
+);
+
+const emptyContext = await retrieveContext(
+  db,
+  chat,
+  "course-2",
+  lesson
+);
+
+assert.deepEqual(emptyContext, []);
+assert.equal(modelCalls, 1);
 });
