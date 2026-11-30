@@ -4,11 +4,12 @@ export type LlmSettings = {
   baseUrl: string;
   model: string;
   hasToken: boolean;
+  token: string;
 };
 
 export async function loadLlmSettings(): Promise<LlmSettings> {
   const rows = await Database.get("sqlite:kerno.db").select<Array<{ key: string; value: string }>>(
-    `SELECT key, CASE WHEN key = 'api_key' THEN CAST(value <> '' AS TEXT) ELSE value END AS value
+    `SELECT key, value
      FROM settings
      WHERE key IN ('base_url', 'model', 'api_key')`,
   );
@@ -17,7 +18,8 @@ export async function loadLlmSettings(): Promise<LlmSettings> {
   return {
     baseUrl: values.get("base_url") ?? "",
     model: values.get("model") ?? "",
-    hasToken: values.get("api_key") === "1",
+    hasToken: Boolean(values.get("api_key")),
+    token: values.get("api_key") ?? "",
   };
 }
 

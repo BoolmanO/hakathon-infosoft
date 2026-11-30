@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod learning;
+mod llm;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -35,7 +36,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             greet,
             learning::load_learning,
-            learning::save_learning
+            learning::save_learning,
+            llm::llm_chat
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Kerno");

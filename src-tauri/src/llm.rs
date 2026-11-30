@@ -1,0 +1,156 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sqlx::SqlitePool;
+use tauri::State;
+use tauri_plugin_sql::{DbInstances, DbPool};
+
+const DATABASE: &str = "sqlite:kerno.db";
+
+fn http_error(error: impl std::fmt::Display) -> String {
+    eprintln!("Kerno LLM http: {error}");
+    "Не удалось связаться с провайдером ИИ.".into()
+}
+
+async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
+    let connections = databases.0.read().await;
+    let Some(DbPool::Sqlite(pool)) = connections.get(DATABASE) else {
+        return Err("Хранилище Kerno недоступно.".into());
+    };
+    Ok(pool.clone())
+}
+
+async fn settings(pool: &SqlitePool) -> Result<(String, String, String), String> {
+    let rows = sqlx::query_as::<_, (String, String)>(
+        "SELECT key, value FROM settings WHERE key IN ('base_url', 'model', 'api_key')",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(http_error)?;
+
+    let mut base_url = String::new();
+    let mut model = String::new();
+    let mut token = String::new();
+    for (key, value) in rows {
+        match key.as_str() {
+            "base_url" => base_url = value,
+            "model" => model = value,
+            "api_key" => token = value,
+            _ => {}
+        }
+    }
+
+    if base_url.is_empty() {
+        return Err("Сначала укажи адрес API в настройках.".into());
+    }
+    if model.is_empty() {
+        return Err("Сначала укажи название модели в настройках.".into());
+    }
+    Ok((base_url, model, token))
+}
+
+/// Один разговор с OpenAI-совместимым провайдером.
+/// Ключ не покидает Rust: фронтенд передаёт только сообщения.
+#[derive(Deserialize)]
+pub struct ChatMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Serialize)]
+pub struct ChatReply {
+    pub content: String,
+}
+
+#[tauri::command]
+pub async fn llm_chat(
+    databases: State<'_, DbInstances>,
+    messages: Vec<ChatMessage>,
+) -> Result<ChatReply, String> {
+    let pool = pool(&databases).await?;
+    let (base_url, model, token) = settings(&pool).await?;
+    if token.is_empty() {
+        return Err("Не задан токен API. Добавь его в настройках.".into());
+    }
+
+    let body = json!({
+        "model": model,
+        "messages": messages
+            .iter()
+            .map(|m| json!({ "role": m.role, "content": m.content }))
+            .collect::<Vec<_>>(),
+        "temperature": 0.4,
+    });
+
+    let client = reqwest::Client::new();
+    let candidates = endpoints(&base_url);
+    let mut last_error = String::new();
+
+    for (index, endpoint) in candidates.iter().enumerate() {
+        let response = client
+            .post(endpoint)
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(http_error)?;
+
+        let status = response.status();
+        // Читаем тело текстом: у 404 бывает пустой ответ, и `.json()` падал
+        // с невнятным "error decoding response body".
+        let raw = response.text().await.map_err(http_error)?;
+
+        if status.is_success() {
+            let payload: Value = serde_json::from_str(&raw)
+                .map_err(|_| format!("Провайдер вернул не JSON: {}", snippet(&raw)))?;
+            let content = payload["choices"][0]["message"]["content"]
+                .as_str()
+                .ok_or_else(|| format!("Провайдер вернул ответ без текста: {}", snippet(&raw)))?
+                .to_string();
+            return Ok(ChatReply { content });
+        }
+
+        let detail = serde_json::from_str::<Value>(&raw)
+            .ok()
+            .and_then(|payload| payload["error"]["message"].as_str().map(str::to_string))
+            .unwrap_or_else(|| {
+                if raw.trim().is_empty() {
+                    "пустой ответ".to_string()
+                } else {
+                    snippet(&raw)
+                }
+            });
+        eprintln!("Kerno LLM {status} {endpoint}: {detail}");
+        last_error = format!("Провайдер ответил ошибкой {status} по адресу {endpoint}: {detail}");
+
+        // 404 — повод проверить следующий вариант адреса, остальное не повторяем.
+        if status != reqwest::StatusCode::NOT_FOUND || index + 1 == candidates.len() {
+            break;
+        }
+    }
+
+    Err(last_error)
+}
+
+/// Адреса для запроса: указанный в настройках и запасной без сегмента `/api`.
+/// Некоторые провайдеры публикуют API по `/v1`, хотя в настройках пишут `/api/v1`.
+fn endpoints(base_url: &str) -> Vec<String> {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    let mut list = vec![format!("{trimmed}/chat/completions")];
+    if let Some(stripped) = trimmed.strip_suffix("/api/v1") {
+        list.push(format!("{stripped}/v1/chat/completions"));
+    }
+    list
+}
+
+fn snippet(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "пустой ответ".into();
+    }
+    let short: String = trimmed.chars().take(180).collect();
+    if trimmed.chars().count() > 180 {
+        format!("{short}…")
+    } else {
+        short
+    }
+}
