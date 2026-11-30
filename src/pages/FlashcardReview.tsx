@@ -50,13 +50,33 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
       focusAfterReview.current = true;
       setRevealedId(undefined);
       setReviewed((count) => count + 1);
-      setMessage(`Следующее повторение · ${dueDate.format(new Date(updated.schedule.dueAt))}`);
+
+      const snapshot = learning.getSnapshot();
+      const allCards = (
+        "flashcards" in snapshot
+          ? snapshot.flashcards
+          : "cards" in snapshot
+            ? snapshot.cards
+            : queue
+      ) as Array<{ id: string; schedule: { dueAt: string } }>;
+
+      const list = allCards.length > 0 ? allCards : [updated];
+      const nearestDue = list.reduce((minDate, item) => {
+        const currentDue = new Date(
+          item.id === updated.id ? updated.schedule.dueAt : item.schedule.dueAt,
+        );
+        return currentDue.getTime() < minDate.getTime() ? currentDue : minDate;
+      }, new Date(updated.schedule.dueAt));
+
+      setMessage(`Ближайшее повторение · ${dueDate.format(nearestDue)}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Не удалось сохранить оценку.");
     } finally {
       setPending(false);
     }
   }
+
+
 
   useEffect(() => {
     if (!focusAfterReview.current) return;
@@ -81,12 +101,14 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [card]);
-
   return (
     <div className="space-y-3">
-      <p className="mb-2 text-sm text-muted tabular-nums" role="status">
-        {total === 0 ? "На сегодня карточек нет" : isDone ? `Повторено ${total} из ${total}` : `Осталось ${queue.length} из ${total}`}
-      </p>
+      <div className="mb-2 flex items-center justify-between gap-2 text-sm text-muted tabular-nums">
+        <p role="status">
+          {total === 0 ? "На сегодня карточек нет" : isDone ? `Повторено ${total} из ${total}` : `Осталось ${queue.length} из ${total}`}
+        </p>
+        {total > 0 && <span>{Math.round((completed / total) * 100)}%</span>}
+      </div>
       {total > 0 && <div
         className="mb-4 h-1 overflow-hidden rounded-full bg-line"
         role="progressbar"
@@ -99,6 +121,7 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
           style={{ width: `${(completed / total) * 100}%` }}
         />
       </div>}
+
 
       {card ? (
         <section aria-label="Текущая карточка">
@@ -167,8 +190,11 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
       ) : (
         <section className="panel motion-safe:animate-deck-done" aria-labelledby="completion-title">
           <h2 ref={completion} tabIndex={-1} id="completion-title" className="text-lg font-semibold">
-            {completed ? "Все карточки на сегодня повторены" : "Нет карточек к повторению"}
+            {completed ? "Сейчас повторять нечего" : "Нет карточек к повторению"}
           </h2>
+          <p className="mt-2 text-sm text-muted">
+            Следующие карточки появятся по расписанию
+          </p>
         </section>
       )}
       <p className="text-sm text-muted empty:hidden" role="status">{message}</p>
