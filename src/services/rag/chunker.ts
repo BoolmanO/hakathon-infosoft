@@ -19,8 +19,21 @@ export function chunkText(text: string): string[] {
     text.lastIndexOf("\r\n\r\n", end)
   );
 
-  if (paragraphBoundary > start + 200) {
-    end = paragraphBoundary;
+  let headingBoundary = -1;
+
+const windowText = text.slice(start, end);
+
+for (const match of windowText.matchAll(/\n#{1,6}[ \t]/g)) {
+  headingBoundary = start + match.index + 1;
+}
+
+const preferredBoundary = Math.max(
+  paragraphBoundary,
+  headingBoundary
+);
+
+  if (preferredBoundary > start + 200) {
+    end = preferredBoundary;
   } else {
     let boundary = end;
 
