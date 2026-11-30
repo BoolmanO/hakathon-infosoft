@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.rag.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["rag/**/*.ts"]
+}
