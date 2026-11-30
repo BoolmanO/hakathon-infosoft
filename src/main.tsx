@@ -3,6 +3,7 @@ import CalendarDays from "lucide-react/icons/calendar-days";
 import FolderOpen from "lucide-react/icons/folder-open";
 import GraduationCap from "lucide-react/icons/graduation-cap";
 import ListChecks from "lucide-react/icons/list-checks";
+import Layers from "lucide-react/icons/layers";
 import Map from "lucide-react/icons/map";
 import Repeat from "lucide-react/icons/repeat";
 import SettingsIcon from "lucide-react/icons/settings";
@@ -11,19 +12,23 @@ import { createRoot } from "react-dom/client";
 import { CurrentModule } from "@/components/CurrentModule";
 import { KnowledgeBase } from "@/components/KnowledgeBase";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { CoursesPage } from "@/pages/CoursesPage";
 import { DiagnosticsPage } from "@/pages/DiagnosticsPage";
 import { FlashcardReviewPage } from "@/pages/FlashcardReview";
 import { LearningPage } from "@/pages/LearningPage";
 import { LessonPage } from "@/pages/LessonPage";
 import { ModuleExam } from "@/pages/ModuleExam";
 import { LearningContext, openLearning, useLearning } from "@/providers/learning";
+import { getCourses, getSelectedCourseId, subscribeCourses } from "@/providers/courses";
 import { Button } from "@/components/ui/button";
 import { RoadmapPage } from "@/pages/RoadmapPage";
+import { PlanRoadmap } from "@/pages/PlanRoadmap";
 import { Settings } from "@/pages/Settings";
 import "./styles.css";
 
 const sections = [
-  { id: "learning", href: "#/", label: "Обучение", Icon: GraduationCap, iconColor: "text-primary" },
+  { id: "courses", href: "#/courses", label: "Курсы", Icon: Layers, iconColor: "text-primary" },
+  { id: "learning", href: "#/learning", label: "Обучение", Icon: GraduationCap, iconColor: "text-primary" },
   { id: "roadmap", href: "#/roadmap", label: "Курс", Icon: Map, iconColor: "text-library" },
   { id: "lesson", href: "#/lesson", label: "Урок", Icon: BookOpen, iconColor: "text-lesson" },
   { id: "review", href: "#/review", label: "Повторение", Icon: Repeat, iconColor: "text-review" },
@@ -49,11 +54,20 @@ function App() {
   const learning = useLearning();
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
   const [, section, entityId] = route.split("/");
-  const page = section === "knowledge" || section === "settings" || section === "exam" ? section
-    : sections.find(({ id }) => id === section)?.id ?? "learning";
+  const page = section === "knowledge" || section === "settings" || section === "exam" || section === "courses"
+    ? section
+    : sections.find(({ id }) => id === section)?.id ?? "courses";
   const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
-  const course = learning.getCourse();
-  const modules = learning.getRoadmap();
+  // Выбранный в реестре курс может быть не встроенным: у него пока только план ИИ.
+  const appCourses = useSyncExternalStore(subscribeCourses, getCourses);
+  const selectedCourseId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
+  const selectedCourse = appCourses.find(({ id }) => id === selectedCourseId);
+  const usingPlanCourse = Boolean(selectedCourse && !selectedCourse.builtin);
+  const plan = selectedCourse?.plan;
+  const course = usingPlanCourse && selectedCourse
+    ? { id: selectedCourse.id, title: selectedCourse.title, description: selectedCourse.description }
+    : learning.getCourse();
+  const modules = usingPlanCourse ? [] : learning.getRoadmap();
   const currentLesson = learning.getCurrentLesson();
   const currentModule = modules.find((module) => module.id === currentLesson?.moduleId) ?? modules.at(-1);
   const selectedLesson = page === "lesson" && entityId
@@ -65,7 +79,8 @@ function App() {
   const queue = learning.listDueCards(now);
   const dueCards = queue.length;
   const today = `${dueCards} ${cardForms[cardCountFormatter.select(dueCards)]}`;
-  const pageTitle = page === "review" ? "Карточки повторения"
+  const pageTitle = page === "courses" ? "Курсы"
+    : page === "review" ? "Карточки повторения"
     : page === "knowledge" ? "База знаний"
     : page === "settings" ? "Настройки"
     : page === "exam" ? "Контрольная"
@@ -160,9 +175,14 @@ function App() {
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
-        <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>
-        {page === "learning" && <LearningPage course={course} lesson={currentLesson} />}
-        {page === "roadmap" && <RoadmapPage course={course} modules={modules} />}
+        {page !== "courses" && <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>}
+        {page === "courses" && <CoursesPage />}
+        {page === "learning" && <LearningPage course={course} lesson={usingPlanCourse ? null : currentLesson} hasContent={!usingPlanCourse} />}
+        {page === "roadmap" && (usingPlanCourse && plan
+          ? <PlanRoadmap course={course} plan={plan} />
+          : usingPlanCourse
+            ? <p className="text-sm text-muted">У этого курса пока есть только описание: откройте карточку курса, чтобы посмотреть состав.</p>
+            : <RoadmapPage course={course} modules={modules} />)}
         {page === "lesson" && (selectedLesson
           ? <LessonPage key={selectedLesson.id} lesson={selectedLesson} />
           : <a className="text-primary underline underline-offset-4" href="#/roadmap">

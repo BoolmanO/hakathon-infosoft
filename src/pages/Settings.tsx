@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { loadLlmSettings, normalizeLlmBaseUrl, saveLlmSettings } from "@/lib/llm-settings";
@@ -13,6 +13,24 @@ export function Settings() {
   const [busy, setBusy] = useState(true);
   const [urlError, setUrlError] = useState("");
   const [status, setStatus] = useState("");
+  // Токен скрыт по умолчанию; кнопка показывает его и сразу прячет обратно.
+  const [tokenVisible, setTokenVisible] = useState(false);
+  const hideTokenTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => {
+    window.clearTimeout(hideTokenTimer.current);
+  }, []);
+
+  function revealToken() {
+    window.clearTimeout(hideTokenTimer.current);
+    setTokenVisible(true);
+    hideTokenTimer.current = window.setTimeout(() => setTokenVisible(false), 2000);
+  }
+
+  function hideToken() {
+    window.clearTimeout(hideTokenTimer.current);
+    setTokenVisible(false);
+  }
 
   useEffect(() => {
     let active = true;
@@ -23,6 +41,8 @@ export function Settings() {
         setSavedBaseUrl(settings.baseUrl);
         setModel(settings.model);
         setHasToken(settings.hasToken);
+        // Сохранённый токен сразу показываем в поле, но под звёздочками.
+        setToken(settings.token);
       })
       .catch(() => {
         if (active) setStatus("Не удалось загрузить настройки.");
@@ -59,12 +79,15 @@ export function Settings() {
     setBusy(true);
     try {
       await saveLlmSettings(normalizedUrl, trimmedModel, nextToken);
-      setHasToken(Boolean(enteredToken || (!removeToken && hasToken && normalizedUrl === savedBaseUrl)));
+      const stillHasToken = Boolean(enteredToken || (!removeToken && hasToken && normalizedUrl === savedBaseUrl));
+      setHasToken(stillHasToken);
       setSavedBaseUrl(normalizedUrl);
       setBaseUrl(normalizedUrl);
       setModel(trimmedModel);
-      setToken("");
+      // Токен не стираем: оставляем его в поле, маскируя звёздочками.
+      if (removeToken) setToken("");
       setRemoveToken(false);
+      setTokenVisible(false);
       setStatus("Настройки сохранены.");
     } catch {
       setStatus("Не удалось сохранить настройки.");
@@ -110,16 +133,29 @@ export function Settings() {
 
           <div className="space-y-1.5">
             <label className="text-sm font-medium" htmlFor="llm-token">Токен API</label>
-            <Input
-              id="llm-token"
-              type="password"
-              value={token}
-              onChange={(event) => { setToken(event.target.value); setRemoveToken(false); }}
-              placeholder={hasToken && !removeToken ? "Токен сохранён" : undefined}
-              aria-describedby="llm-token-hint"
-              autoComplete="off"
-              spellCheck={false}
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                id="llm-token"
+                type={tokenVisible ? "text" : "password"}
+                className="min-w-0 flex-1"
+                value={token}
+                onChange={(event) => { setToken(event.target.value); setRemoveToken(false); }}
+                placeholder={hasToken && !removeToken ? "Токен сохранён" : undefined}
+                aria-describedby="llm-token-hint"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                aria-label={tokenVisible ? "Скрыть токен" : "Показать токен"}
+                aria-pressed={tokenVisible}
+                onClick={tokenVisible ? hideToken : revealToken}
+              >
+                {tokenVisible ? "Скрыть" : "Показать"}
+              </Button>
+            </div>
             <p id="llm-token-hint" className="text-xs text-muted">
               {hasToken ? "При смене URL введи токен для нового провайдера." : "Оставь пустым, если провайдер работает без токена."}
             </p>
