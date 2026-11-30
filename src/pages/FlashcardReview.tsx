@@ -110,7 +110,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
       )}
       <div className="mb-2 flex items-center justify-between gap-2 text-sm text-muted tabular-nums">
         <p role="status">
-          {total === 0 ? "На сегодня карточек нет" : isDone ? `Повторено ${total} из ${total}` : `Осталось ${queue.length} из ${total}`}
+          {total === 0 ? " " : isDone ? `Повторено ${total} из ${total}` : `Осталось ${queue.length} из ${total}`}
         </p>
         {total > 0 && <span>{Math.round((completed / total) * 100)}%</span>}
       </div>
@@ -207,14 +207,23 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
           <h2 ref={completion} tabIndex={-1} id="completion-title" className="text-lg font-semibold">
             {completed ? "Сейчас повторять нечего" : "Нет карточек к повторению"}
           </h2>
-          {!completed && (
-            <p className="mt-2 text-sm text-muted">
-              Следующие карточки появятся по расписанию
-            </p>
-          )}
+          <p className="mt-2 text-sm text-muted">
+            {(() => {
+              const all = learning.getSnapshot().cards.filter(
+                ({ lessonId }) => !lesson || lessonId === lesson.id,
+              );
+              const nearest = all
+                .map((item) => new Date(item.schedule.dueAt))
+                .filter((d) => !Number.isNaN(d.getTime()))
+                .sort((a, b) => a.getTime() - b.getTime())
+                .at(0);
+              return nearest
+                ? `Ближайшее повторение · ${dueDate.format(nearest)}`
+                : "Следующие карточки появятся по расписанию";
+            })()}
+          </p>
         </section>
       )}
-      <p className="text-sm text-muted empty:hidden" role="status">{message}</p>
       <ManualCardForm lessonId={lesson?.id} />
     </div>
   );

@@ -5,10 +5,11 @@ const scheduler = fsrs(
   generatorParameters({
     enable_fuzz: false,
     enable_short_term: true,
-    learning_steps: ["25m", "1d"],
-    relearning_steps: ["25m"],
+    learning_steps: ["1m", "5m", "10m"],
+    relearning_steps: ["1m"],
   }),
 );
+
 
 function scheduleFromCard(card: Card): ReviewSchedule {
   const MS_PER_DAY = 86_400_000;
@@ -49,14 +50,31 @@ export function newSchedule(now: Date) {
 }
 
 export function nextSchedule(schedule: ReviewSchedule, rating: ReviewRating, now: Date) {
-  return scheduleFromCard(scheduler.next(schedulerInput(schedule), now, rating).card);
+  const next = scheduleFromCard(scheduler.next(schedulerInput(schedule), now, rating).card);
+  if (rating === 4 && schedule.reps === 0) {
+    return {
+      ...next,
+      dueAt: new Date(now.getTime() + 10 * 60_000).toISOString(),
+      scheduledDays: 0,
+    };
+  }
+  return next;
 }
 
 export function previewSchedule(schedule: ReviewSchedule, now: Date) {
   const preview = scheduler.repeat(schedulerInput(schedule), now);
-  return ([1, 2, 3, 4] as const).map((rating) => ({
-    rating,
-    dueAt: preview[rating].card.due.toISOString(),
-    scheduledDays: preview[rating].card.scheduled_days,
-  }));
+  return ([1, 2, 3, 4] as const).map((rating) => {
+    if (rating === 4 && schedule.reps === 0) {
+      return {
+        rating,
+        dueAt: new Date(now.getTime() + 10 * 60_000).toISOString(),
+        scheduledDays: 0,
+      };
+    }
+    return {
+      rating,
+      dueAt: preview[rating].card.due.toISOString(),
+      scheduledDays: preview[rating].card.scheduled_days,
+    };
+  });
 }
