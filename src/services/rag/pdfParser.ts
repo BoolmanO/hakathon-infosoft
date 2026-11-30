@@ -1,9 +1,11 @@
 import { getDocument } from "pdfjs-dist";
 import { chunkText } from "./chunker";
 import type { ParsedChunk } from "./parser";
+import type { OnImportProgress } from "./progress";
 
 export async function parsePdf(
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  onProgress?: OnImportProgress
 ): Promise<ParsedChunk[]> {
   const loadingTask = getDocument({
     data: bytes.slice(),
@@ -12,6 +14,12 @@ export async function parsePdf(
   try {
     const pdf = await loadingTask.promise;
     const chunks: ParsedChunk[] = [];
+
+    onProgress?.({
+      stage: "parsing",
+      completed: 0,
+      total: pdf.numPages,
+    });
 
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
@@ -34,6 +42,11 @@ export async function parsePdf(
           page_number: pageNumber,
         });
       }
+      onProgress?.({
+        stage: "parsing",
+        completed: pageNumber,
+        total: pdf.numPages,
+      });
     }
 
     if (chunks.length === 0) {

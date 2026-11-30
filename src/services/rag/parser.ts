@@ -1,5 +1,6 @@
 import { chunkText } from "./chunker";
 import { parsePdf } from "./pdfParser";
+import type { OnImportProgress } from "./progress";
 
 export interface ParsedChunk {
   content: string;
@@ -8,24 +9,33 @@ export interface ParsedChunk {
 
 export async function parseFile(
   filename: string,
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  onProgress?: OnImportProgress
 ): Promise<ParsedChunk[]> {
   const lowerFilename = filename.toLowerCase();
+
   if (lowerFilename.endsWith(".pdf")) {
-    return parsePdf(bytes);
-    }   
+    return parsePdf(bytes, onProgress);
+  }
+
   if (
     !lowerFilename.endsWith(".txt") &&
     !lowerFilename.endsWith(".md")
   ) {
-    throw new Error("Пока поддерживаются только .txt;.md файлы и .pdf");
+    throw new Error("Поддерживаются только .txt, .md и .pdf файлы");
   }
+
+  onProgress?.({ stage: "parsing", completed: 0, total: 1 });
 
   const text = new TextDecoder("utf-8").decode(bytes);
   const fragments = chunkText(text);
 
-  return fragments.map((fragment) => ({
+  const chunks = fragments.map((fragment) => ({
     content: fragment,
     page_number: null,
   }));
+
+  onProgress?.({ stage: "parsing", completed: 1, total: 1 });
+
+  return chunks;
 }
