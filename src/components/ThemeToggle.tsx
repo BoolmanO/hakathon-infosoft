@@ -26,6 +26,19 @@ function prefersDark() {
   return systemScheme.matches;
 }
 
+const themeTransitionClass = "theme-transition";
+const themeTransitionMs = 240;
+let themeTransitionTimer = 0;
+
+function playThemeTransition() {
+  const root = document.documentElement;
+  root.classList.add(themeTransitionClass);
+  window.clearTimeout(themeTransitionTimer);
+  themeTransitionTimer = window.setTimeout(() => {
+    root.classList.remove(themeTransitionClass);
+  }, themeTransitionMs);
+}
+
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState(readTheme);
   const systemIsDark = useSyncExternalStore(subscribeToSystemScheme, prefersDark);
@@ -40,6 +53,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   function changeTheme(dark: boolean) {
     const nextTheme = dark ? "dark" : "light";
+    playThemeTransition();
     setTheme(nextTheme);
     try {
       localStorage.setItem(themeKey, nextTheme);

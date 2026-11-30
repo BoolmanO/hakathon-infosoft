@@ -119,6 +119,31 @@
   }
 }
 
+@layer base {
+  /*
+   * Плавная смена темы: класс вешает ThemeToggle только на время переключения,
+   * поэтому постоянные transition у элементов (hover, focus и т.п.) не меняются.
+   */
+  :root.theme-transition,
+  :root.theme-transition *,
+  :root.theme-transition *::before,
+  :root.theme-transition *::after {
+    transition-property: background-color, border-color, color, fill, stroke, outline-color, box-shadow, text-decoration-color;
+    transition-duration: 240ms;
+    transition-timing-function: ease-in-out;
+    transition-delay: 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root.theme-transition,
+    :root.theme-transition *,
+    :root.theme-transition *::before,
+    :root.theme-transition *::after {
+      transition-duration: 1ms;
+    }
+  }
+}
+
 @utility page-title {
   @apply text-3xl leading-tight font-semibold tracking-tight sm:text-4xl;
 }
