@@ -4,12 +4,16 @@ import type { ReviewRating, ReviewSchedule } from "../types";
 const scheduler = fsrs({ enable_fuzz: false });
 
 function scheduleFromCard(card: Card): ReviewSchedule {
+  const MS_PER_DAY = 86_400_000;
+  const elapsedDays = card.last_review
+    ? Math.max(0, Math.floor((card.due.getTime() - card.last_review.getTime()) / MS_PER_DAY))
+    : 0;
   return {
     dueAt: card.due.toISOString(),
     lastReviewAt: card.last_review?.toISOString() ?? null,
     stability: card.stability,
     difficulty: card.difficulty,
-    elapsedDays: card.elapsed_days,
+    elapsedDays,
     scheduledDays: card.scheduled_days,
     learningSteps: card.learning_steps,
     reps: card.reps,
@@ -24,7 +28,6 @@ function schedulerInput(schedule: ReviewSchedule): CardInput {
     last_review: schedule.lastReviewAt,
     stability: schedule.stability,
     difficulty: schedule.difficulty,
-    elapsed_days: schedule.elapsedDays,
     scheduled_days: schedule.scheduledDays,
     learning_steps: schedule.learningSteps,
     reps: schedule.reps,
