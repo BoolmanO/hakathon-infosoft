@@ -27,16 +27,29 @@ function prefersDark() {
 }
 
 const themeTransitionClass = "theme-transition";
-const themeTransitionMs = 240;
+const themeTransitionMs = 140;
 let themeTransitionTimer = 0;
 
-function playThemeTransition() {
+// Запасной вариант, когда View Transitions не поддерживаются: общая смена цветов.
+function playFallbackTransition() {
   const root = document.documentElement;
   root.classList.add(themeTransitionClass);
   window.clearTimeout(themeTransitionTimer);
   themeTransitionTimer = window.setTimeout(() => {
     root.classList.remove(themeTransitionClass);
   }, themeTransitionMs);
+}
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+// Заливка слева направо: новый снимок раскрывается через clip-path (см. styles.css).
+function applyThemeChange(apply: () => void) {
+  if (reduceMotion.matches || typeof document.startViewTransition !== "function") {
+    playFallbackTransition();
+    apply();
+    return;
+  }
+  document.startViewTransition(apply);
 }
 
 export function ThemeToggle({ className }: { className?: string }) {
@@ -53,8 +66,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   function changeTheme(dark: boolean) {
     const nextTheme = dark ? "dark" : "light";
-    playThemeTransition();
-    setTheme(nextTheme);
+    applyThemeChange(() => setTheme(nextTheme));
     try {
       localStorage.setItem(themeKey, nextTheme);
     } catch {

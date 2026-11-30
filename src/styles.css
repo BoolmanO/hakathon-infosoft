@@ -121,16 +121,16 @@
 
 @layer base {
   /*
-   * Плавная смена темы: класс вешает ThemeToggle только на время переключения,
-   * поэтому постоянные transition у элементов (hover, focus и т.п.) не меняются.
+   * Запасной вариант, если View Transitions недоступны:
+   * класс вешает ThemeToggle только на время переключения.
    */
   :root.theme-transition,
   :root.theme-transition *,
   :root.theme-transition *::before,
   :root.theme-transition *::after {
     transition-property: background-color, border-color, color, fill, stroke, outline-color, box-shadow, text-decoration-color;
-    transition-duration: 240ms;
-    transition-timing-function: ease-in-out;
+    transition-duration: 140ms;
+    transition-timing-function: ease-out;
     transition-delay: 0s;
   }
 
@@ -141,6 +141,41 @@
     :root.theme-transition *::after {
       transition-duration: 1ms;
     }
+  }
+}
+
+/*
+ * Смена темы заливкой слева направо.
+ * Старая тема остаётся снимком внизу, новая раскрывается слева направо через clip-path.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  animation: theme-wipe-left-to-right 160ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes theme-wipe-left-to-right {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation-duration: 1ms;
   }
 }
 
