@@ -85,6 +85,7 @@ function toCard(state: FsrsCardState): Card {
     due: state.due,
     stability: state.stability,
     difficulty: state.difficulty,
+    elapsed_days: state.elapsed_days,
     scheduled_days: state.scheduled_days,
     reps: state.reps,
     lapses: state.lapses,
@@ -93,6 +94,7 @@ function toCard(state: FsrsCardState): Card {
     learning_steps: state.learning_steps,
   };
 }
+
 
 function fromCard(card: Card, elapsedDays = 0): FsrsCardState {
   return {
