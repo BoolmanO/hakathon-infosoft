@@ -1,0 +1,171 @@
+import { useMemo } from "react";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
+import { useLearning } from "@/providers/learning";
+
+const MS_PER_DAY = 86_400_000;
+const FORECAST_DAYS = 14;
+const HISTORY_DAYS = 14;
+
+const dayLabel = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
+const weekdayLabel = new Intl.DateTimeFormat("ru", { weekday: "short" });
+
+function startOfDay(value: Date) {
+  const copy = new Date(value);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
+}
+
+function dayKey(value: Date | number) {
+  const date = typeof value === "number" ? new Date(value) : value;
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+const forecastConfig = {
+  cards: { label: "Карточки", color: "var(--color-review)" },
+} satisfies ChartConfig;
+
+const historyConfig = {
+  reviews: { label: "Повторения", color: "var(--color-primary)" },
+} satisfies ChartConfig;
+
+function StatTile({ label, value, hint }: { label: string; value: number; hint?: string }) {
+  return (
+    <Card className="gap-1">
+      <CardDescription>{label}</CardDescription>
+      <p className="text-2xl font-semibold tabular-nums">{value}</p>
+      {hint && <p className="text-xs text-muted">{hint}</p>}
+    </Card>
+  );
+}
+
+export function ReviewStats() {
+  const learning = useLearning();
+  const now = useMemo(() => new Date(), []);
+  const { cards, reviews } = learning.getSnapshot();
+
+  const { total, dueNow, overdue, doneToday } = useMemo(() => {
+    const todayStart = startOfDay(now).getTime();
+    const tomorrowStart = todayStart + MS_PER_DAY;
+
+    const overdueCount = cards.filter(({ schedule }) => Date.parse(schedule.dueAt) < todayStart).length;
+    const doneTodayCount = reviews.filter(({ reviewedAt }) => {
+      const at = Date.parse(reviewedAt);
+      return at >= todayStart && at < tomorrowStart;
+    }).length;
+
+    return {
+      total: cards.length,
+      dueNow: learning.listDueCards(now).length,
+      overdue: overdueCount,
+      doneToday: doneTodayCount,
+    };
+  }, [cards, reviews, learning, now]);
+
+  const forecast = useMemo(() => {
+    const todayStart = startOfDay(now);
+    const buckets = new Map<string, number>();
+
+    for (let index = 0; index < FORECAST_DAYS; index += 1) {
+      buckets.set(dayKey(todayStart.getTime() + index * MS_PER_DAY), 0);
+    }
+
+    for (const { schedule } of cards) {
+      const dueAt = Date.parse(schedule.dueAt);
+      // Просроченные карточки попадают в «сегодня», а не исчезают из прогноза.
+      const key = dueAt < todayStart.getTime() ? dayKey(todayStart) : dayKey(new Date(dueAt));
+      if (buckets.has(key)) buckets.set(key, buckets.get(key)! + 1);
+    }
+
+    return [...buckets].map(([key, count], index) => {
+      const date = new Date(todayStart.getTime() + index * MS_PER_DAY);
+      return {
+        key,
+        label: index === 0 ? "сегодня" : dayLabel.format(date),
+        weekday: weekdayLabel.format(date),
+        cards: count,
+      };
+    });
+  }, [cards, now]);
+
+  const history = useMemo(() => {
+    const todayStart = startOfDay(now);
+    const buckets = new Map<string, number>();
+
+    for (let index = HISTORY_DAYS - 1; index >= 0; index -= 1) {
+      buckets.set(dayKey(todayStart.getTime() - index * MS_PER_DAY), 0);
+    }
+
+    for (const { reviewedAt } of reviews) {
+      const key = dayKey(Date.parse(reviewedAt));
+      if (buckets.has(key)) buckets.set(key, buckets.get(key)! + 1);
+    }
+
+    return [...buckets].map(([key, count]) => {
+      const [year, month, day] = key.split("-").map(Number);
+      return {
+        key,
+        label: dayLabel.format(new Date(year, month - 1, day)),
+        reviews: count,
+      };
+    });
+  }, [reviews, now]);
+
+  const busyDay = forecast.reduce((best, day) => (day.cards > best.cards ? day : best), forecast[0]);
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <StatTile label="Всего карточек" value={total} />
+        <StatTile label="К повторению сейчас" value={dueNow} hint="по сроку" />
+        <StatTile label="Просрочено" value={overdue} hint={overdue > 0 ? "лучше разобрать" : "нет"} />
+        <StatTile label="Повторено сегодня" value={doneToday} />
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Карточки по дням</CardTitle>
+          <CardDescription>
+            Расписание на {FORECAST_DAYS} дней вперёд
+            {busyDay?.cards ? ` · самый плотный день: ${busyDay.label}, ${busyDay.cards}` : ""}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ChartContainer config={forecastConfig} className="h-56 w-full">
+            <BarChart data={forecast} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+              <CartesianGrid vertical={false} stroke="var(--color-line)" />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
+              <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
+              <ChartTooltip cursor={false} />
+              <Bar dataKey="cards" fill="var(--color-cards)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+            </BarChart>
+          </ChartContainer>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Повторения по дням</CardTitle>
+          <CardDescription>Сколько карточек оценено за последние {HISTORY_DAYS} дней</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ChartContainer config={historyConfig} className="h-44 w-full">
+            <BarChart data={history} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+              <CartesianGrid vertical={false} stroke="var(--color-line)" />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
+              <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
+              <ChartTooltip cursor={false} />
+              <Bar dataKey="reviews" fill="var(--color-reviews)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+            </BarChart>
+          </ChartContainer>
+        </CardContent>
+      </Card>
+
+      <p className="text-xs text-muted">
+        Черновой вариант: данные берутся из локального снапшота обучения. Позже можно добавить выбор периода,
+        разбивку по модулям и переход к карточкам конкретного дня.
+      </p>
+    </div>
+  );
+}

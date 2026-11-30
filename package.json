@@ -12,9 +12,9 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@open-spaced-repetition/srs-kit": "1.0.1",
     "@radix-ui/react-slot": "^1.5.0",
     "@radix-ui/react-toggle": "^1.2.1",
-    "@open-spaced-repetition/srs-kit": "1.0.1",
     "@tauri-apps/api": "~2.12.0",
     "@tauri-apps/plugin-sql": "^2.0.0",
     "class-variance-authority": "^0.7.1",
@@ -24,6 +24,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",
+    "recharts": "^3.11.3",
     "rehype-highlight": "^7.0.2",
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",

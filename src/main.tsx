@@ -1,5 +1,6 @@
 import BookOpen from "lucide-react/icons/book-open";
 import CalendarDays from "lucide-react/icons/calendar-days";
+import ChartColumn from "lucide-react/icons/chart-column";
 import FolderOpen from "lucide-react/icons/folder-open";
 import GraduationCap from "lucide-react/icons/graduation-cap";
 import ListChecks from "lucide-react/icons/list-checks";
@@ -23,6 +24,7 @@ import { LearningContext, openLearning, openPlannedLearning, useLearning, type L
 import { getCourses, getSelectedCourseId, selectCourse, subscribeCourses, type AppCourse } from "@/providers/courses";
 import { Button } from "@/components/ui/button";
 import { RoadmapPage } from "@/pages/RoadmapPage";
+import { ReviewStats } from "@/pages/ReviewStats";
 import { Settings } from "@/pages/Settings";
 import "./styles.css";
 
@@ -99,7 +101,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
   const learning = useLearning();
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
   const [, section, entityId] = route.split("/");
-  const page = section === "knowledge" || section === "settings" || section === "exam" || section === "courses"
+  const page = section === "knowledge" || section === "settings" || section === "exam" || section === "courses" || section === "stats"
     ? section
     : sections.find(({ id }) => id === section)?.id ?? "courses";
   const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
@@ -120,6 +122,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
   const today = `${dueCards} ${cardForms[cardCountFormatter.select(dueCards)]}`;
   const pageTitle = page === "courses" ? "Курсы"
     : page === "review" ? "Карточки повторения"
+    : page === "stats" ? "Статистика повторения"
     : page === "knowledge" ? "База знаний"
     : page === "settings" ? "Настройки"
     : page === "exam" ? "Контрольная"
@@ -205,6 +208,11 @@ function Workspace({ planned }: { planned?: AppCourse }) {
               <span className="block text-xs font-semibold text-review tabular-nums">{today}</span>
             </span>
           </a>
+          <a className={sidebarItemClassName} href="#/stats" aria-label="Статистика карточек по дням">
+            <ChartColumn aria-hidden="true" className="size-4 shrink-0 text-review" />
+            <span className="hidden leading-tight sm:block">Статистика</span>
+            <span className="sr-only sm:hidden">Статистика</span>
+          </a>
           <ThemeToggle className={`${sidebarItemClassName} w-full`} />
           <a className={navLinkClassName} href="#/settings" aria-current={page === "settings" ? "page" : undefined}>
             <SettingsIcon aria-hidden="true" className="size-4.5 shrink-0" />
@@ -230,6 +238,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
           queue={reviewLesson ? queue.filter(({ lessonId }) => lessonId === reviewLesson.id) : queue}
           lesson={reviewLesson}
         />}
+        {page === "stats" && <ReviewStats />}
         {page === "diagnostics" && (planned ? <p className="panel text-sm">Диагностика доступна во встроенном курсе Python.</p> : <DiagnosticsPage />)}
         {page === "settings" && <Settings />}
         {page === "knowledge" && (
