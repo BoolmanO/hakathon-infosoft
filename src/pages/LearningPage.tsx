@@ -1,11 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import Database from "@tauri-apps/plugin-sql";
 import ArrowRight from "lucide-react/icons/arrow-right";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { Button } from "@/components/ui/button";
-import { currentLesson, currentModule } from "@/lib/demo-learning";
+import type { CourseInfo, LessonView } from "@/providers/types";
 
-export function LearningPage() {
+export function LearningPage({ course, lesson }: { course: CourseInfo; lesson: LessonView | null }): ReactElement {
   const [checking, setChecking] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -34,16 +34,14 @@ export function LearningPage() {
   return (
     <div className="space-y-5">
       <section className="panel border-primary-line bg-primary-soft" aria-labelledby="next-lesson">
-        <p className="text-xs font-medium text-primary">
-          Урок {currentModule.completed + 1} из {currentModule.lessons.length}
-        </p>
-        <h2 id="next-lesson" className="mt-2 text-xl font-semibold tracking-tight">{currentLesson}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          Как запустить корутину отдельной задачей и дождаться её результата.
-        </p>
+        <p className="text-xs font-medium text-primary">{course.title}</p>
+        <h2 id="next-lesson" className="mt-2 text-xl font-semibold tracking-tight">
+          {lesson?.title ?? "Все уроки пройдены"}
+        </h2>
+        {lesson && <p className="mt-2 text-sm leading-relaxed text-muted">{lesson.summary}</p>}
         <Button className="mt-4" asChild>
-          <a href="#/lesson">
-            <span>Продолжить урок</span>
+          <a href={lesson ? `#/lesson/${lesson.id}` : "#/roadmap"}>
+            <span>{lesson ? "Продолжить урок" : "Открыть роадмап"}</span>
             <ArrowRight aria-hidden="true" />
           </a>
         </Button>

@@ -131,3 +131,31 @@
   @apply min-h-11 cursor-pointer rounded-md border border-control-line bg-surface px-3.5 py-2 text-sm font-medium;
   @apply enabled:hover:bg-fill disabled:cursor-wait disabled:text-muted;
 }
+
+@layer components {
+  .markdown {
+    @apply space-y-3 text-sm leading-relaxed;
+  }
+
+  .markdown :where(h1, h2, h3, h4) {
+    @apply font-semibold leading-snug;
+  }
+
+  .markdown :where(h1, h2) {
+    @apply mt-6 text-lg;
+  }
+
+  .markdown :where(ul, ol) {
+    @apply space-y-1 pl-5;
+  }
+
+  .markdown ul { @apply list-disc; }
+  .markdown ol { @apply list-decimal; }
+  .markdown a { @apply text-primary underline underline-offset-4; }
+  .markdown blockquote { @apply border-l-2 border-library-line pl-3 text-muted; }
+  .markdown pre { @apply overflow-x-auto rounded-md bg-lesson-soft p-3 text-xs text-lesson; }
+  .markdown :not(pre) > code { @apply rounded bg-lesson-soft px-1 text-lesson; }
+  .markdown .katex-display { @apply overflow-x-auto overflow-y-hidden; }
+  .markdown table { @apply block overflow-x-auto; }
+  .markdown :where(td, th) { @apply border border-line px-2 py-1; }
+}
