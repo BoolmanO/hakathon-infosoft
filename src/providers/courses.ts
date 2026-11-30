@@ -1,15 +1,8 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { CoursePlan } from "@/lib/llm";
 import { programmingCourse, programmingModules } from "./mock/programming";
 import type { CourseInfo } from "./types";
 
-/**
- * Реестр курсов приложения.
- *
- * Логика обучения (providers/mock/learning.ts) пока умеет работать только с
- * одним курсом — «Программирование на Python», поэтому у этого курса есть
- * содержимое (модули), а у курсов, добавленных пользователем, его пока нет:
- * moduleCount = 0. Страница курса такое состояние показывает честно.
- */
 export type AppCourse = CourseInfo & {
   builtin: boolean;
   moduleCount: number;
@@ -172,7 +165,10 @@ export function addCourse(title: string, description: string, plan?: CoursePlan)
   return toAppCourse(created);
 }
 
-export function removeCourse(courseId: string) {
+export async function removeCourse(courseId: string): Promise<void> {
+  const course = storedCourses.find(({ id }) => id === courseId);
+  if (!course || course.builtin) return;
+  if (isTauri()) await invoke("delete_planned_course", { courseId });
   const next = storedCourses.filter(({ id }) => id !== courseId);
   if (next.length === storedCourses.length) return;
   const nextSelected = selectedId === courseId ? null : selectedId;

@@ -6,7 +6,6 @@ import {
   type FormEvent,
   type ReactElement,
 } from "react";
-import Layers from "lucide-react/icons/layers";
 import Plus from "lucide-react/icons/plus";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -38,21 +37,24 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   const [descriptionError, setDescriptionError] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const firstAnswerRef = useRef<HTMLTextAreaElement>(null);
 
   // Мастер: ввод → уточняющие вопросы ИИ в модальном окне → генерация курса.
   const [step, setStep] = useState<"input" | "clarify" | "planning">("input");
   const [questions, setQuestions] = useState<CourseQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
+  const busy = asking || step === "planning";
 
   useEffect(() => {
-    titleRef.current?.focus();
-  }, []);
+    if (step === "input") titleRef.current?.focus();
+    if (step === "clarify") firstAnswerRef.current?.focus();
+  }, [step]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || step !== "input") return;
     const nextTitleError = title.trim() ? "" : "Заполните это поле.";
     const nextDescriptionError = description.trim() ? "" : "Заполните это поле.";
     setTitleError(nextTitleError);
@@ -65,27 +67,32 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
       return;
     }
 
-    setBusy(true);
+    setAsking(true);
     setError("");
+    let asked: CourseQuestion[];
     try {
-      const asked = await clarifyCourse(title, description);
-      setQuestions(asked);
-      setAnswers({});
-      setStep("clarify");
+      asked = await clarifyCourse(title, description);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось получить уточняющие вопросы.");
+      return;
     } finally {
-      setBusy(false);
+      setAsking(false);
+    }
+
+    setQuestions(asked);
+    setAnswers({});
+    if (asked.length === 0) {
+      await createWithPlan(asked);
+    } else {
+      setStep("clarify");
     }
   }
 
-  async function createWithPlan() {
-    if (busy) return;
-    setBusy(true);
+  async function createWithPlan(asked: CourseQuestion[]) {
     setError("");
     setStep("planning");
     try {
-      const answered = questions.map(({ id, text }) => ({ question: text, answer: answers[id] ?? "" }));
+      const answered = asked.map(({ id, text }) => ({ question: text, answer: answers[id] ?? "" }));
       const plan = await planCourse(title, description, answered);
       const created = addCourse(title, description, plan);
       if (!created) {
@@ -96,15 +103,13 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось собрать курс.");
-      setStep("clarify");
-    } finally {
-      setBusy(false);
+      setStep(asked.length ? "clarify" : "input");
     }
   }
 
-  function skipQuestions() {
-    setStep("planning");
-    void createWithPlan();
+  function backToInput() {
+    setError("");
+    setStep("input");
   }
 
   return (
@@ -114,7 +119,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         onSubmit={submit}
         aria-busy={busy}
         onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
+          if (event.key === "Escape" && !busy) onClose();
         }}
       >
         <h3 className="text-base font-semibold">Новый курс</h3>
@@ -162,6 +167,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
           </Button>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Отмена</Button>
         </div>
+        {step === "input" && error && <p role="alert" className="wrap-break-word text-sm text-review">{error}</p>}
       </form>
 
       {step === "clarify" && (
@@ -171,15 +177,29 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
             aria-modal="true"
             aria-labelledby="course-clarify-title"
             className="panel max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto text-left"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                backToInput();
+              }
+              if (event.key !== "Tab") return;
+              const buttons = event.currentTarget.querySelectorAll("button");
+              const first = firstAnswerRef.current;
+              const last = buttons[buttons.length - 1];
+              if (event.target !== (event.shiftKey ? first : last)) return;
+              event.preventDefault();
+              (event.shiftKey ? last : first)?.focus();
+            }}
           >
             <h3 id="course-clarify-title" className="text-base font-semibold">Уточним детали курса</h3>
             <p className="text-sm text-muted">
-              ИИ задаст несколько вопросов по вашему описанию — это поможет точнее собрать модули и уроки.
+              Ответы помогут точнее подобрать модули и темы уроков.
             </p>
             {questions.map(({ id, text }, index) => (
               <label key={id} className="block space-y-1">
                 <span className="text-sm font-medium">{index + 1}. {text}</span>
                 <textarea
+                  ref={index === 0 ? firstAnswerRef : undefined}
                   className="control w-full min-h-16 resize-y"
                   value={answers[id] ?? ""}
                   onChange={(event) => setAnswers((prev) => ({ ...prev, [id]: event.target.value }))}
@@ -188,10 +208,11 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
               </label>
             ))}
             <div className="flex flex-wrap gap-2">
-              <Button type="button" onClick={() => { void createWithPlan(); }}>Создать курс</Button>
-              <Button type="button" variant="outline" onClick={skipQuestions}>Пропустить вопросы</Button>
-              <Button type="button" variant="outline" onClick={() => setStep("input")}>Назад</Button>
+              <Button type="button" onClick={() => { void createWithPlan(questions); }}>Создать курс</Button>
+              <Button type="button" variant="outline" onClick={() => { void createWithPlan(questions); }}>Пропустить вопросы</Button>
+              <Button type="button" variant="outline" onClick={backToInput}>Назад</Button>
             </div>
+            {error && <p role="alert" className="wrap-break-word text-sm text-review">{error}</p>}
           </div>
         </div>
       )}
@@ -200,12 +221,10 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4">
           <div role="status" className="panel w-full max-w-sm space-y-2 text-center">
             <p className="text-base font-semibold">Собираем курс…</p>
-            <p className="text-sm text-muted">Провайдер готовит модули и уроки по вашим ответам.</p>
+            <p className="text-sm text-muted">ИИ подбирает модули и темы уроков.</p>
           </div>
         </div>
       )}
-
-      {error && <p role="alert" className="text-sm text-review">{error}</p>}
     </>
   );
 }
@@ -213,33 +232,47 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
 function DeleteCourseDialog({
   course,
   onCancel,
-  onConfirm,
 }: {
   course: AppCourse;
   onCancel: () => void;
-  onConfirm: () => void;
 }): ReactElement {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
 
-  // Фокус уходит на безопасную кнопку «Отмена», а Escape закрывает окно.
   useEffect(() => {
-    cancelRef.current?.focus();
+    dialogRef.current?.querySelector("button")?.focus();
+  }, []);
+
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (!pending && event.key === "Escape") {
         event.preventDefault();
         onCancel();
       }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onCancel]);
+  }, [onCancel, pending]);
+
+  async function confirm() {
+    setPending(true);
+    setError("");
+    try {
+      await removeCourse(course.id);
+      onCancel();
+    } catch (cause) {
+      setError(typeof cause === "string" ? cause : "Не удалось удалить курс.");
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-[2px]"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel();
+        if (!pending && event.target === event.currentTarget) onCancel();
       }}
     >
       <div
@@ -255,21 +288,23 @@ function DeleteCourseDialog({
             Удалить курс?
           </h2>
           <p id="delete-course-description" className="text-sm text-muted">
-            Курс «{course.title}» будет удалён из списка. Это действие нельзя отменить.
+            Курс «{course.title}», его уроки, прогресс и карточки будут удалены.
           </p>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button ref={cancelRef} type="button" variant="outline" onClick={onCancel}>
+          <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
             Отмена
           </Button>
           <Button
             type="button"
             className="border-review bg-review text-primary-foreground hover:border-review hover:bg-review"
-            onClick={onConfirm}
+            disabled={pending}
+            onClick={() => { void confirm(); }}
           >
             Удалить
           </Button>
         </div>
+        {error && <p role="alert" className="text-sm text-review wrap-anywhere">{error}</p>}
       </div>
     </div>
   );
@@ -280,6 +315,7 @@ export function CoursesPage(): ReactElement {
   const selectedId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
   const [formOpen, setFormOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AppCourse | null>(null);
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
 
   function closeForm() {
     setFormOpen(false);
@@ -287,7 +323,6 @@ export function CoursesPage(): ReactElement {
 
   function choose(course: AppCourse) {
     selectCourse(course.id);
-    // Содержимое модулей пока есть только у встроенного курса.
     if (course.moduleCount > 0) window.location.hash = "#/roadmap";
   }
 
@@ -340,7 +375,10 @@ export function CoursesPage(): ReactElement {
                     type="button"
                     className="shrink-0 cursor-pointer text-xs text-muted underline underline-offset-4 hover:text-ink"
                     aria-label={`Удалить курс «${course.title}»`}
-                    onClick={() => setPendingDelete(course)}
+                    onClick={(event) => {
+                      deleteTrigger.current = event.currentTarget;
+                      setPendingDelete(course);
+                    }}
                   >
                     Удалить
                   </button>
@@ -365,18 +403,12 @@ export function CoursesPage(): ReactElement {
         </Button>
       )}
 
-      <p className="flex items-center gap-2 text-xs text-muted">
-        <Layers aria-hidden="true" className="size-3.5" />
-        Уроки и прогресс пока есть только у встроенного курса.
-      </p>
-
       {pendingDelete && (
         <DeleteCourseDialog
           course={pendingDelete}
-          onCancel={() => setPendingDelete(null)}
-          onConfirm={() => {
-            removeCourse(pendingDelete.id);
+          onCancel={() => {
             setPendingDelete(null);
+            deleteTrigger.current?.focus();
           }}
         />
       )}

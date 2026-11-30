@@ -13,8 +13,13 @@ export async function chat(messages: ChatMessage[]): Promise<string> {
   if (!isTauri()) {
     throw new Error("Генерация курса работает только в приложении Kerno, не в браузере.");
   }
-  const reply = await invoke<{ content: string }>("llm_chat", { messages });
-  return reply.content;
+  try {
+    const reply = await invoke<{ content: string }>("llm_chat", { messages });
+    return reply.content;
+  } catch (cause) {
+    if (typeof cause === "string" && cause.trim()) throw new Error(cause);
+    throw cause;
+  }
 }
 
 /** Проверка доступности провайдера перед длинным сценарием. */
@@ -24,9 +29,11 @@ export async function pingProvider(): Promise<void> {
 
 const CLARIFY_SYSTEM = [
   "Ты методист, который собирает учебные курсы.",
-  "По названию и описанию курса задай 3 коротких уточняющих вопроса,",
-  "которые помогут подобрать модули и уроки.",
-  "Отвечай строго в формате JSON: {\"questions\": [\"...\", \"...\", \"...\"]}.",
+  "Задай от 0 до 5 коротких вопросов. Спрашивай только о том, чего нет в описании и что существенно изменит план курса.",
+  "Уточняй цель, исходный уровень, нужные разделы или доступное время, если это необходимо для планирования.",
+  "Для второстепенных деталей, например контекста примеров, выбери разумный вариант самостоятельно.",
+  "Если описания достаточно, верни {\"questions\": []}.",
+  "Отвечай строго в формате JSON с массивом строк questions.",
   "Только русский язык, без markdown и пояснений.",
 ].join(" ");
 
@@ -37,11 +44,18 @@ const PLAN_SYSTEM = [
   "{\"title\": string, \"summary\": string,",
   "\"modules\": [{\"title\": string, \"description\": string,",
   "\"lessons\": [{\"title\": string, \"summary\": string}]}]}",
-  "Требования: 2–4 модуля, в каждом 2–4 урока, короткие точные формулировки.",
+  "Подбирай количество модулей и уроков по охвату темы, цели, исходному уровню и доступному времени.",
+  "Для узкой темы одного модуля достаточно, если он покрывает цель курса.",
+  "Для полного курса по предмету выделяй в отдельные модули все основные разделы, важные для указанной цели и уровня.",
+  "Строй урок вокруг одного самостоятельного учебного результата. Разноси разные понятия и методы по разным урокам, если каждый требует своего объяснения и практики. Располагай уроки от базовых к продвинутым.",
+  "Несколько коротких уроков могут входить в одно занятие. Длительность курса и расписание задают бюджет времени, а число уроков определяется учебными результатами.",
+  "Добавляй практику в каждый крупный раздел. В кратком описании урока укажи, что ученик сможет сделать, и назови ключевые понятия и точные условия применимости метода, если они есть.",
+  "Учитывай явно заданное число модулей и уроков. Если задан общий бюджет времени, распределяй его по модулям и проверяй, что объём практики реалистичен.",
+  "Перед выдачей проверь, что каждая обязательная тема и итоговая задача отражены в конкретном уроке, а план соблюдает ограничения курса.",
   "Только русский язык.",
 ].join(" ");
 
-function readJson(raw: string): unknown {
+export function readJson(raw: string): unknown {
   const trimmed = raw.trim();
   const withoutFence = trimmed
     .replace(/^```(?:json)?/i, "")
@@ -54,24 +68,30 @@ function str(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {};
+}
+
 export type CourseQuestion = { id: string; text: string };
 
-/** Три уточняющих вопроса по введённым названию и описанию. */
+/** До пяти уточняющих вопросов по введённым названию и описанию. */
 export async function clarifyCourse(title: string, description: string): Promise<CourseQuestion[]> {
   const raw = await chat([
     { role: "system", content: CLARIFY_SYSTEM },
     { role: "user", content: `Название: ${title}\nОписание (чему посвящён): ${description}` },
   ]);
 
-  const parsed = readJson(raw) as { questions?: unknown };
-  const list = Array.isArray(parsed.questions) ? parsed.questions : [];
+  const parsed = readJson(raw) as { questions?: unknown } | null;
+  if (!Array.isArray(parsed?.questions)) throw new Error("Провайдер не вернул список уточняющих вопросов.");
+
+  const list = parsed.questions;
   const questions = list
     .map((item) => str(item))
     .filter((text) => text.length > 0)
-    .slice(0, 3)
+    .slice(0, 5)
     .map((text, index) => ({ id: `q${index + 1}`, text }));
 
-  if (questions.length === 0) throw new Error("Провайдер не вернул уточняющие вопросы.");
+  if (list.length > 0 && questions.length === 0) throw new Error("Провайдер не вернул ни одного корректного вопроса.");
   return questions;
 }
 
@@ -102,18 +122,19 @@ export async function planCourse(
     },
   ]);
 
-  const parsed = readJson(raw) as {
-    title?: unknown;
-    summary?: unknown;
-    modules?: unknown;
-  };
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = record(readJson(raw));
+  } catch {
+    throw new Error("Провайдер вернул план курса в неверном формате.");
+  }
 
   const modules: PlannedModule[] = (Array.isArray(parsed.modules) ? parsed.modules : [])
     .map((item) => {
-      const module = item as { title?: unknown; description?: unknown; lessons?: unknown };
+      const module = record(item);
       const lessons: PlannedLesson[] = (Array.isArray(module.lessons) ? module.lessons : [])
         .map((lesson) => {
-          const entry = lesson as { title?: unknown; summary?: unknown };
+          const entry = record(lesson);
           return { title: str(entry.title), summary: str(entry.summary) };
         })
         .filter((lesson) => lesson.title.length > 0);
@@ -123,9 +144,9 @@ export async function planCourse(
         lessons,
       };
     })
-    .filter((module) => module.title.length > 0);
+    .filter((module) => module.title.length > 0 && module.lessons.length > 0);
 
-  if (modules.length === 0) throw new Error("Провайдер не вернул модули курса.");
+  if (modules.length === 0) throw new Error("Провайдер не вернул ни одного модуля с уроками.");
 
   return {
     title: str(parsed.title) || title,

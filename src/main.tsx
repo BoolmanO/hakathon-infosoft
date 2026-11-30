@@ -18,11 +18,11 @@ import { FlashcardReviewPage } from "@/pages/FlashcardReview";
 import { LearningPage } from "@/pages/LearningPage";
 import { LessonPage } from "@/pages/LessonPage";
 import { ModuleExam } from "@/pages/ModuleExam";
-import { LearningContext, openLearning, useLearning } from "@/providers/learning";
-import { getCourses, getSelectedCourseId, subscribeCourses } from "@/providers/courses";
+import { PlannedLessonPage } from "@/pages/PlannedLessonPage";
+import { LearningContext, openLearning, openPlannedLearning, useLearning, type Learning } from "@/providers/learning";
+import { getCourses, getSelectedCourseId, selectCourse, subscribeCourses, type AppCourse } from "@/providers/courses";
 import { Button } from "@/components/ui/button";
 import { RoadmapPage } from "@/pages/RoadmapPage";
-import { PlanRoadmap } from "@/pages/PlanRoadmap";
 import { Settings } from "@/pages/Settings";
 import "./styles.css";
 
@@ -50,7 +50,52 @@ function getRoute() {
   return window.location.hash;
 }
 
-function App() {
+function App({ builtinLearning }: { builtinLearning: Learning }) {
+  const courses = useSyncExternalStore(subscribeCourses, getCourses);
+  const selectedId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
+  const planned = courses.find(({ id, builtin }) => id === selectedId && !builtin);
+  return planned
+    ? <PlannedCourseWorkspace key={planned.id} course={planned} />
+    : <LearningContext.Provider value={builtinLearning}><Workspace /></LearningContext.Provider>;
+}
+
+function PlannedCourseWorkspace({ course }: { course: AppCourse }) {
+  const [learning, setLearning] = useState<Learning>();
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    openPlannedLearning(course, course.plan).then(
+      (loaded) => { if (active) setLearning(loaded); },
+      (error: unknown) => {
+        if (!active) return;
+        console.error("Kerno planned course initialization failed", error);
+        setLoadError(true);
+      },
+    );
+    return () => { active = false; };
+  }, [course, attempt]);
+
+  if (learning) return <LearningContext.Provider value={learning}><Workspace planned={course} /></LearningContext.Provider>;
+  return (
+    <main className="m-5 space-y-3">
+      <h1 className="text-lg font-semibold">{course.title}</h1>
+      {loadError ? (
+        <>
+          <p role="alert" className="text-sm text-review">Не удалось открыть хранилище курса.</p>
+          <Button type="button" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>Повторить</Button>
+          <Button asChild variant="outline" className="ml-2"><a href="#/courses" onClick={() => {
+            const builtin = getCourses().find((entry) => entry.builtin);
+            if (builtin) selectCourse(builtin.id);
+          }}>К курсам</a></Button>
+        </>
+      ) : <p role="status" className="text-sm text-muted">Загружаем курс…</p>}
+    </main>
+  );
+}
+
+function Workspace({ planned }: { planned?: AppCourse }) {
   const learning = useLearning();
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
   const [, section, entityId] = route.split("/");
@@ -58,22 +103,16 @@ function App() {
     ? section
     : sections.find(({ id }) => id === section)?.id ?? "courses";
   const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
-  // Выбранный в реестре курс может быть не встроенным: у него пока только план ИИ.
-  const appCourses = useSyncExternalStore(subscribeCourses, getCourses);
-  const selectedCourseId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
-  const selectedCourse = appCourses.find(({ id }) => id === selectedCourseId);
-  const usingPlanCourse = Boolean(selectedCourse && !selectedCourse.builtin);
-  const plan = selectedCourse?.plan;
-  const course = usingPlanCourse && selectedCourse
-    ? { id: selectedCourse.id, title: selectedCourse.title, description: selectedCourse.description }
-    : learning.getCourse();
-  const modules = usingPlanCourse ? [] : learning.getRoadmap();
-  const currentLesson = learning.getCurrentLesson();
-  const currentModule = modules.find((module) => module.id === currentLesson?.moduleId) ?? modules.at(-1);
-  const selectedLesson = page === "lesson" && entityId
-    ? modules.some(({ lessons }) => lessons.some(({ id }) => id === entityId))
-      ? learning.getLesson(entityId) : null
-    : currentLesson;
+  const course = learning.getCourse();
+  const roadmapCourse = planned?.plan ? {
+    ...course, title: planned.plan.title || course.title, description: planned.plan.summary || course.description,
+  } : course;
+  const modules = learning.getRoadmap();
+  const currentLesson = learning.getNextLesson();
+  const currentModule = modules.find(({ lessons }) => lessons.some(({ id }) => id === currentLesson?.id)) ?? modules.at(-1);
+  const topicById = (id: string) => modules.flatMap(({ lessons }) => lessons).find((topic) => topic.id === id);
+  const selectedLesson = entityId ? topicById(entityId) : currentLesson;
+  const reviewLesson = page === "review" && entityId ? topicById(entityId) : undefined;
   const [, setClockTick] = useState(0);
   const now = new Date();
   const queue = learning.listDueCards(now);
@@ -129,7 +168,7 @@ function App() {
         <div className="min-h-0 flex-1 overflow-y-auto py-2">
           <nav className="flex flex-col gap-0.5" aria-label="Основная навигация">
             {currentModule && <CurrentModule module={currentModule} />}
-            {sections.map(({ id, href, label, Icon, iconColor }) => (
+            {sections.filter(({ id }) => !planned || id !== "diagnostics").map(({ id, href, label, Icon, iconColor }) => (
               <a key={id} className={navLinkClassName}
                 href={id === "lesson" && currentLesson ? `#/lesson/${currentLesson.id}` : href}
                 aria-current={page === id || (id === "roadmap" && page === "exam") ? "page" : undefined}
@@ -177,20 +216,21 @@ function App() {
       <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
         {page !== "courses" && <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>}
         {page === "courses" && <CoursesPage />}
-        {page === "learning" && <LearningPage course={course} lesson={usingPlanCourse ? null : currentLesson} hasContent={!usingPlanCourse} />}
-        {page === "roadmap" && (usingPlanCourse && plan
-          ? <PlanRoadmap course={course} plan={plan} />
-          : usingPlanCourse
-            ? <p className="text-sm text-muted">У этого курса пока есть только описание: откройте карточку курса, чтобы посмотреть состав.</p>
-            : <RoadmapPage course={course} modules={modules} />)}
+        {page === "learning" && <LearningPage course={course} lesson={currentLesson} hasContent={modules.some(({ lessons }) => lessons.length > 0)} />}
+        {page === "roadmap" && <RoadmapPage course={roadmapCourse} modules={modules} />}
         {page === "lesson" && (selectedLesson
-          ? <LessonPage key={selectedLesson.id} lesson={selectedLesson} />
+          ? planned
+            ? <PlannedLessonPage key={selectedLesson.id} topic={selectedLesson} />
+            : <LessonPage key={selectedLesson.id} lesson={learning.getLesson(selectedLesson.id)} />
           : <a className="text-primary underline underline-offset-4" href="#/roadmap">
               {entityId ? "Урок не найден. К курсу" : "Все уроки пройдены. К курсу"}
             </a>)}
-        {page === "exam" && <ModuleExam key={entityId} module={modules.find(({ id }) => id === entityId)} />}
-        {page === "review" && <FlashcardReviewPage queue={queue} />}
-        {page === "diagnostics" && <DiagnosticsPage />}
+        {page === "exam" && <ModuleExam key={entityId} module={modules.find(({ id }) => id === entityId)} planned={Boolean(planned)} />}
+        {page === "review" && <FlashcardReviewPage key={reviewLesson?.id ?? course.id}
+          queue={reviewLesson ? queue.filter(({ lessonId }) => lessonId === reviewLesson.id) : queue}
+          lesson={reviewLesson}
+        />}
+        {page === "diagnostics" && (planned ? <p className="panel text-sm">Диагностика доступна во встроенном курсе Python.</p> : <DiagnosticsPage />)}
         {page === "settings" && <Settings />}
         {page === "knowledge" && (
           <div className="panel"><KnowledgeBase /></div>
@@ -206,7 +246,7 @@ async function start() {
   root.render(<p role="status" className="m-5 text-sm text-muted">Загружаем прогресс…</p>);
   try {
     const learning = await openLearning();
-    root.render(<LearningContext.Provider value={learning}><App /></LearningContext.Provider>);
+    root.render(<App builtinLearning={learning} />);
   } catch (error) {
     console.error("Kerno learning initialization failed", error);
     root.render(

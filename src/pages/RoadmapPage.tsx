@@ -22,6 +22,7 @@ export function RoadmapPage({ course, modules }: { course: CourseInfo; modules: 
         <h2 className="text-xl font-semibold">{course.title}</h2>
         <p className="mt-1 text-sm text-muted">{course.description}</p>
       </div>
+      {modules.length === 0 && <p className="text-sm text-muted">В этом курсе пока нет тем уроков.</p>}
       {modules.map(({ id, order, title, description, lessons, completed, exam }) => (
         <section key={id} className="panel space-y-3" aria-labelledby={id}>
           <p className="text-sm text-primary">Модуль {order} · {completed} из {lessons.length}</p>
@@ -40,7 +41,7 @@ export function RoadmapPage({ course, modules }: { course: CourseInfo; modules: 
               </li>
             ))}
           </ol>
-          <div className="flex flex-wrap items-center gap-2">
+          {exam && <div className="flex flex-wrap items-center gap-2">
             {exam.status === "LOCKED" ? (
               <p className="text-sm text-muted">{examLabels.LOCKED}</p>
             ) : (
@@ -49,7 +50,7 @@ export function RoadmapPage({ course, modules }: { course: CourseInfo; modules: 
               </Button>
             )}
             {exam.bestScore !== null && <p className="text-sm text-muted">Лучший балл · {exam.bestScore}%</p>}
-          </div>
+          </div>}
         </section>
       ))}
     </div>

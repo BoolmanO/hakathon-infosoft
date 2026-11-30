@@ -17,17 +17,26 @@ export type QuestionView = Pick<QuestionBase, "id" | "promptMd"> & (
   | { kind: "short" }
 );
 
-export type LessonThesis = { id: string; frontMd: string; backMd: string };
+export type LessonThesis = { id: string; frontMd: string; backMd: string; keyPointMd?: string };
 
-export type CourseLesson = {
+export type LessonTopic = {
   id: string;
   title: string;
   summary: string;
+};
+
+export type LessonCitation = { id: string; filename: string; page?: number };
+
+export type LessonMaterial = {
   objectives: string[];
   contentMd: string;
+  format?: "markdown" | "text";
+  citations?: LessonCitation[];
   quiz: Question[];
   theses: LessonThesis[];
 };
+
+export type CourseLesson = LessonTopic & LessonMaterial;
 
 export type CourseModule = {
   id: string;
@@ -41,16 +50,23 @@ export type CourseInfo = { id: string; title: string; description: string };
 export type LessonStatus = "AVAILABLE" | "COMPLETED" | "SKIPPED_BY_DIAGNOSTIC";
 export type ExamStatus = "LOCKED" | "AVAILABLE" | "FAILED" | "PASSED";
 
-export type RoadmapLesson = Pick<CourseLesson, "id" | "title" | "summary"> & { status: LessonStatus };
+export type RoadmapLesson = LessonTopic & { status: LessonStatus };
 export type RoadmapModule = Pick<CourseModule, "id" | "title" | "description"> & {
   order: number;
   lessons: RoadmapLesson[];
   completed: number;
   progress: number;
-  exam: { id: string; status: ExamStatus; passingPercent: number; bestScore: number | null };
+  exam?: { id: string; status: ExamStatus; passingPercent: number; bestScore: number | null };
 };
 
 export type AssessmentKind = "quiz" | "exam" | "diagnostic";
+export type DiagnosticLevel = 1 | 2 | 3 | 4 | 5;
+export type DiagnosticProfile = {
+  known_topics: string[];
+  weak_topics: string[];
+  estimated_level: DiagnosticLevel;
+};
+
 export type AssessmentView = {
   id: string;
   kind: AssessmentKind;

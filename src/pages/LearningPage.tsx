@@ -3,9 +3,9 @@ import Database from "@tauri-apps/plugin-sql";
 import ArrowRight from "lucide-react/icons/arrow-right";
 import { useState, type ReactElement } from "react";
 import { Button } from "@/components/ui/button";
-import type { CourseInfo, LessonView } from "@/providers/types";
+import type { CourseInfo, LessonTopic } from "@/providers/types";
 
-export function LearningPage({ course, lesson, hasContent = true }: { course: CourseInfo; lesson: LessonView | null; hasContent?: boolean }): ReactElement {
+export function LearningPage({ course, lesson, hasContent = true }: { course: CourseInfo; lesson: LessonTopic | null; hasContent?: boolean }): ReactElement {
   const [checking, setChecking] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -36,14 +36,9 @@ export function LearningPage({ course, lesson, hasContent = true }: { course: Co
       <section className="panel border-primary-line bg-primary-soft" aria-labelledby="next-lesson">
         <p className="text-xs font-medium text-primary">{course.title}</p>
         <h2 id="next-lesson" className="mt-2 text-xl font-semibold tracking-tight">
-          {!hasContent ? "Содержимое курса ещё не создано" : lesson?.title ?? "Все уроки пройдены"}
+          {!hasContent ? "В курсе пока нет тем уроков" : lesson?.title ?? "Все уроки пройдены"}
         </h2>
         {hasContent && lesson && <p className="mt-2 text-sm leading-relaxed text-muted">{lesson.summary}</p>}
-        {!hasContent && (
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Курс собран по вашему описанию. Уроки и задания появятся, когда для курса создадут модули.
-          </p>
-        )}
         <Button className="mt-4" asChild>
           <a href={hasContent && lesson ? `#/lesson/${lesson.id}` : "#/roadmap"}>
             <span>{hasContent && lesson ? "Продолжить урок" : "Открыть курс"}</span>

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
+use std::time::Duration;
 use tauri::State;
 use tauri_plugin_sql::{DbInstances, DbPool};
 
@@ -68,9 +69,6 @@ pub async fn llm_chat(
 ) -> Result<ChatReply, String> {
     let pool = pool(&databases).await?;
     let (base_url, model, token) = settings(&pool).await?;
-    if token.is_empty() {
-        return Err("Не задан токен API. Добавь его в настройках.".into());
-    }
 
     let body = json!({
         "model": model,
@@ -81,20 +79,33 @@ pub async fn llm_chat(
         "temperature": 0.4,
     });
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(http_error)?;
     let candidates = endpoints(&base_url);
     let mut last_error = String::new();
 
     for (index, endpoint) in candidates.iter().enumerate() {
-        let response = client
-            .post(endpoint)
-            .bearer_auth(&token)
-            .json(&body)
-            .send()
-            .await
-            .map_err(http_error)?;
+        let request = client.post(endpoint).json(&body);
+        let request = if token.is_empty() {
+            request
+        } else {
+            request.bearer_auth(&token)
+        };
+        let response = request.send().await.map_err(http_error)?;
 
         let status = response.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED {
+            let message = if token.is_empty() {
+                "Провайдер ИИ требует токен API (401). Добавь его в настройках Kerno."
+            } else {
+                "Провайдер ИИ отклонил токен API (401). Обнови токен в настройках Kerno."
+            };
+            return Err(message.into());
+        }
+
         // Читаем тело текстом: у 404 бывает пустой ответ, и `.json()` падал
         // с невнятным "error decoding response body".
         let raw = response.text().await.map_err(http_error)?;

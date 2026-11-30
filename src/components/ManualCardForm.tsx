@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLearning } from "@/providers/learning";
 
-export function ManualCardForm(): ReactElement {
+export function ManualCardForm({ lessonId }: { lessonId?: string }): ReactElement {
   const learning = useLearning();
   const id = useId();
   const [frontMd, setFront] = useState("");
@@ -16,7 +16,7 @@ export function ManualCardForm(): ReactElement {
     if (pending) return;
     setPending(true);
     try {
-      await learning.addCard({ frontMd, backMd });
+      await learning.addCard({ frontMd, backMd, lessonId });
       setFront("");
       setBack("");
       setStatus("Карточка сохранена.");

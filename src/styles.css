@@ -153,7 +153,12 @@
   .markdown ol { @apply list-decimal; }
   .markdown a { @apply text-primary underline underline-offset-4; }
   .markdown blockquote { @apply border-l-2 border-library-line pl-3 text-muted; }
-  .markdown pre { @apply overflow-x-auto rounded-md bg-lesson-soft p-3 text-xs text-lesson; }
+  .markdown pre { @apply overflow-x-auto rounded-md border border-line bg-canvas p-3 text-xs text-ink; }
+  .markdown pre :where(.hljs-keyword, .hljs-selector-tag, .hljs-doctag) { @apply font-semibold text-primary; }
+  .markdown pre :where(.hljs-string, .hljs-regexp, .hljs-addition) { @apply text-library; }
+  .markdown pre :where(.hljs-number, .hljs-literal, .hljs-attr, .hljs-meta) { @apply text-lesson; }
+  .markdown pre :where(.hljs-title, .hljs-built_in, .hljs-type, .hljs-deletion) { @apply text-review; }
+  .markdown pre :where(.hljs-comment, .hljs-quote) { @apply text-muted italic; }
   .markdown :not(pre) > code { @apply rounded bg-lesson-soft px-1 text-lesson; }
   .markdown .katex-display { @apply overflow-x-auto overflow-y-hidden; }
   .markdown table { @apply block overflow-x-auto; }
