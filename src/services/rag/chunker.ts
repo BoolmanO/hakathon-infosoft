@@ -14,17 +14,25 @@ export function chunkText(text: string): string[] {
     let end = Math.min(start + 1200, text.length);
 
     if (end < text.length) {
-      let boundary = end;
+  const paragraphBoundary = Math.max(
+    text.lastIndexOf("\n\n", end),
+    text.lastIndexOf("\r\n\r\n", end)
+  );
 
-      while (boundary > start + 200 && !/\s/.test(text[boundary])) {
-        boundary--;
-      }
+  if (paragraphBoundary > start + 200) {
+    end = paragraphBoundary;
+  } else {
+    let boundary = end;
 
-      if (boundary > start + 200) {
-        end = boundary;
-      }
+    while (boundary > start + 200 && !/\s/.test(text[boundary])) {
+      boundary--;
     }
 
+    if (boundary > start + 200) {
+      end = boundary;
+    }
+  }
+}
     const fragment = text.slice(start, end);
     chunks.push(fragment);
 
