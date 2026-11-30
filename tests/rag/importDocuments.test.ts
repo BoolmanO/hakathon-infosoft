@@ -71,4 +71,56 @@ test("Импорт PDF позволяет найти источник на ст�
   const otherCourse = await searchChunks(db, "course-2", ["степенной"]);
 
   assert.deepEqual(otherCourse, []);
+
+  const replacement = await importDocument(
+  db,
+  "course-1",
+  "proizvodnye.pdf",
+  bytes
+);
+
+assert.notEqual(replacement.documentId, imported.documentId);
+
+const documentsBefore = sqlite
+  .prepare("SELECT * FROM documents ORDER BY id")
+  .all();
+
+const chunksBefore = sqlite
+  .prepare("SELECT * FROM document_chunks ORDER BY id")
+  .all();
+
+assert.equal(documentsBefore.length, 1);
+assert.equal(documentsBefore[0].id, replacement.documentId);
+assert.equal(chunksBefore.length, replacement.totalChunks);
+
+const searchBefore = await searchChunks(db, "course-1", ["степенной"]);
+
+sqlite.exec(`
+  CREATE TRIGGER test_reject_second_page
+  BEFORE INSERT ON document_chunks
+  WHEN new.page_number = 2
+  BEGIN
+    SELECT RAISE(ABORT, 'test write failure');
+  END;
+`);
+
+await assert.rejects(
+  importDocument(db, "course-1", "proizvodnye.pdf", bytes),
+  /test write failure/
+);
+
+assert.deepEqual(
+  sqlite.prepare("SELECT * FROM documents ORDER BY id").all(),
+  documentsBefore
+);
+
+assert.deepEqual(
+  sqlite.prepare("SELECT * FROM document_chunks ORDER BY id").all(),
+  chunksBefore
+);
+
+assert.deepEqual(
+  await searchChunks(db, "course-1", ["степенной"]),
+  searchBefore
+);
 });
