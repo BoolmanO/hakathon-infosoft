@@ -42,6 +42,16 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
   const now = useMemo(() => new Date(), [reviewed, revealed, card?.id]);
   const intervals = revealed ? learning.previewReview(card.id, now) : [];
 
+  // Карточка помечается модулем, чтобы было видно, откуда она пришла.
+  const moduleTitle = useMemo(() => {
+    if (!card) return null;
+    const modules = learning.getRoadmap();
+    const byCard = modules.find(({ id }) => id === card.moduleId);
+    if (byCard) return { order: byCard.order, title: byCard.title };
+    const byLesson = modules.find(({ lessons }) => lessons.some(({ id }) => id === card.lessonId));
+    return byLesson ? { order: byLesson.order, title: byLesson.title } : null;
+  }, [card, learning]);
+
   async function rate(rating: ReviewRating) {
     if (!card || !revealed || pending) return;
     setPending(true);
@@ -131,7 +141,14 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
                 className={`grid transform-3d motion-safe:transition-transform motion-safe:duration-[var(--card-flip-duration)] motion-safe:ease-[cubic-bezier(0.3,0.8,0.3,1)] ${revealed ? "rotate-y-180" : ""}`}
               >
                 <div className={faceClassName} aria-hidden={revealed}>
-                  <p className="text-sm text-review capitalize">{sources[card.sourceType]}</p>
+                  <p className="text-sm text-review capitalize">
+                    {sources[card.sourceType]}
+                    {moduleTitle && (
+                      <span className="text-muted normal-case">
+                        {" · "}Модуль {moduleTitle.order}: {moduleTitle.title}
+                      </span>
+                    )}
+                  </p>
                   <div className="mt-3 font-semibold"><Markdown links={false}>{card.frontMd}</Markdown></div>
                   <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>
@@ -192,9 +209,11 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
           <h2 ref={completion} tabIndex={-1} id="completion-title" className="text-lg font-semibold">
             {completed ? "Сейчас повторять нечего" : "Нет карточек к повторению"}
           </h2>
-          <p className="mt-2 text-sm text-muted">
-            Следующие карточки появятся по расписанию
-          </p>
+          {!completed && (
+            <p className="mt-2 text-sm text-muted">
+              Следующие карточки появятся по расписанию
+            </p>
+          )}
         </section>
       )}
       <p className="text-sm text-muted empty:hidden" role="status">{message}</p>
