@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useMemo, useState, type ReactElement } from "react";
 import { ManualCardForm } from "@/components/ManualCardForm";
 import { Markdown } from "@/components/Markdown";
 import { useLearning } from "@/providers/learning";
@@ -39,7 +39,7 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
   const card = queue[0];
   const isDone = !card;
   const revealed = card !== undefined && card.id === revealedId;
-  const now = new Date();
+  const now = useMemo(() => new Date(), [reviewed, revealed, card?.id]);
   const intervals = revealed ? learning.previewReview(card.id, now) : [];
 
   async function rate(rating: ReviewRating) {
