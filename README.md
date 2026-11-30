@@ -4,7 +4,7 @@
 
 ## Запуск
 
-Нужны Node.js 22.12+ и Rust stable. Для Windows нужны MSVC Build Tools с компонентом **Desktop development with C++** и WebView2. Для Linux нужны WebKitGTK 4.1 и системные библиотеки Tauri. [Зависимости по ОС](https://v2.tauri.app/start/prerequisites/)
+Нужны Node.js 24+ и Rust stable. Для Windows нужны MSVC Build Tools с компонентом **Desktop development with C++** и WebView2. Для Linux нужны WebKitGTK 4.1 и системные библиотеки Tauri. [Зависимости по ОС](https://v2.tauri.app/start/prerequisites/)
 
 ```sh
 npm ci

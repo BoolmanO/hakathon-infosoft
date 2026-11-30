@@ -35,7 +35,6 @@ function schedulerInput(schedule: ReviewSchedule): CardInput {
     last_review: schedule.lastReviewAt,
     stability: schedule.stability,
     difficulty: schedule.difficulty,
-    elapsed_days: schedule.elapsedDays,
     scheduled_days: schedule.scheduledDays,
     learning_steps: schedule.learningSteps,
     reps: schedule.reps,
