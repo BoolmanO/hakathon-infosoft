@@ -30,7 +30,6 @@ function scheduleFromCard(card: Card): ReviewSchedule {
 }
 
 function schedulerInput(schedule: ReviewSchedule): CardInput {
-  // В ts-fsrs 6 поле elapsed_days убрано из карточки: планировщик считает его сам по last_review.
   return {
     due: schedule.dueAt,
     last_review: schedule.lastReviewAt,
