@@ -43,6 +43,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Test SQLite persistence
+        run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
+
       - name: Build desktop app
         run: npm run tauri build -- --ci -- --locked
 
