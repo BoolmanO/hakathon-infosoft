@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { isTauri } from "@tauri-apps/api/core";
-import { importKnowledgeFiles, listDocuments, type KnowledgeDocument } from "@/lib/rag-runtime";
+import { importKnowledgeFiles, listDocuments, subscribeDocumentsChanged, type KnowledgeDocument } from "@/lib/rag-runtime";
 import { listKnowledgeFiles, loadKnowledgeFile, type KnowledgeFile } from "@/lib/knowledge-files";
 
 export function KnowledgeBase({ courseId, compact = false }: { courseId: string; compact?: boolean }) {
@@ -39,6 +39,13 @@ export function KnowledgeBase({ courseId, compact = false }: { courseId: string;
       .finally(() => {
         if (mounted) setLoading(false);
       });
+    // Обновляем список сразу после удаления документа в любом окне приложения.
+    const unsubscribe = subscribeDocumentsChanged(() => {
+      listDocuments(courseId).then(
+        (files) => { if (mounted) setFiles(files); },
+        () => undefined,
+      );
+    });
     if (!compact) {
       void listKnowledgeFiles().then((files) => {
         if (mounted) setLegacyFiles(files);
@@ -46,7 +53,7 @@ export function KnowledgeBase({ courseId, compact = false }: { courseId: string;
         if (mounted) setStatus("Не удалось прочитать ранее добавленные файлы.");
       });
     }
-    return () => { mounted = false; active.current = false; };
+    return () => { mounted = false; active.current = false; unsubscribe(); };
   }, [compact, courseId, desktop]);
 
   async function importFiles(selection: File[]) {

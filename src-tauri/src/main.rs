@@ -63,7 +63,8 @@ fn main() {
             ocr::recognize_pdf_page,
             ocr::finish_pdf_ocr,
             rag::replace_rag_document,
-            rag::attach_library_books
+            rag::attach_library_books,
+            rag::delete_rag_document
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Kerno");

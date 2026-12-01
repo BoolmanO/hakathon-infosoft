@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactElement } from "react";
 import { AssessmentQuestion } from "@/components/AssessmentQuestion";
+import { validateFreeText } from "@/lib/llm";
 import { Button } from "@/components/ui/button";
 import { nextDiagnosticStep, type DiagnosticResponse } from "@/providers/diagnostic";
 import { useLearning } from "@/providers/learning";
@@ -42,6 +43,25 @@ export function DiagnosticsPage(): ReactElement {
     if (!nextDiagnosticStep(next)) void save(next);
   }
 
+  async function submitAnswer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!step || !answer.trim() || pending) return;
+    // Свободный текстовый ответ проверяем на осмысленность, выбор варианта — нет.
+    if (step.question.kind === "short") {
+      setPending(true);
+      setError("");
+      try {
+        await validateFreeText(answer, { fallbackHint: "Ответьте на вопрос обычным предложением." });
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Введены неправильные данные.");
+        return;
+      } finally {
+        setPending(false);
+      }
+    }
+    advance(answer);
+  }
+
   return (
     <div className="space-y-4">
       {taking && step ? (
@@ -52,13 +72,11 @@ export function DiagnosticsPage(): ReactElement {
             </h2>
             <p className="text-sm text-muted">До {step.maxQuestions} вопросов · сложность {step.difficulty} из 5</p>
           </div>
-          <form className="space-y-4" onSubmit={(event) => {
-            event.preventDefault();
-            if (answer.trim()) advance(answer);
-          }}>
+          <form className="space-y-4" onSubmit={submitAnswer}>
             <AssessmentQuestion key={questionId} question={step.question} answer={answer} onAnswer={setAnswer} />
+            {error && <p role="alert" className="text-sm text-review">{error}</p>}
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={!answer.trim()}>Ответить</Button>
+              <Button type="submit" disabled={!answer.trim() || pending}>{pending ? "Проверяем…" : "Ответить"}</Button>
               <Button type="button" variant="outline" onClick={() => advance(null)}>Не знаю</Button>
             </div>
           </form>

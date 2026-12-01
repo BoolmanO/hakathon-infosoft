@@ -11,8 +11,14 @@ import { isTauri } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { clarifyCourse, planCourse, type CourseQuestion } from "@/lib/llm";
-import { readCourseBook, saveCourseBooks, type CourseBook } from "@/lib/rag-runtime";
-import { collectPlanningSources } from "@/services/rag/planningSources";
+import {
+  attachLibraryBooks,
+  deleteDocument,
+  listAvailableBooks,
+  loadLibraryPlanningSources,
+  subscribeDocumentsChanged,
+  type KnowledgeDocument,
+} from "@/lib/rag-runtime";
 import { openPlannedLearning } from "@/providers/learning";
 import {
   addCourse,
@@ -37,7 +43,8 @@ function moduleLabel(count: number): string {
 function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const [library, setLibrary] = useState<KnowledgeDocument[]>([]);
+  const [pickedBooks, setPickedBooks] = useState<string[]>([]);
   const [planningStatus, setPlanningStatus] = useState("");
   const [titleError, setTitleError] = useState("");
   const [descriptionError, setDescriptionError] = useState("");
@@ -52,6 +59,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const busy = asking || step === "planning";
 
   useEffect(() => {
@@ -59,15 +67,33 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
     if (step === "clarify") firstAnswerRef.current?.focus();
   }, [step]);
 
+  // Список всех имеющихся лекций: общая библиотека и файлы, загруженные в курсы.
+  // Перечитываем при открытии формы и при возврате к шагу ввода, чтобы только что
+  // добавленные или удалённые в «Базе знаний» файлы были видны сразу,
+  // а не только после перезапуска приложения.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    function refresh() {
+      listAvailableBooks().then(
+        (books) => { if (active) setLibrary(books); },
+        () => { if (active) setLibrary([]); },
+      );
+    }
+    refresh();
+    const unsubscribe = subscribeDocumentsChanged(refresh);
+    return () => { active = false; unsubscribe(); };
+  }, [step, libraryOpen]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || step !== "input") return;
-    if (files.length) {
-      await createWithPlan([]);
-      return;
-    }
-    const nextTitleError = title.trim() ? "" : "Заполните это поле.";
-    const nextDescriptionError = description.trim() ? "" : "Заполните это поле.";
+
+    // Если выбраны документы из базы знаний, название и описание не обязательны:
+    // план курса можно построить прямо по содержанию выбранных лекций.
+    const hasSources = pickedBooks.length > 0;
+    const nextTitleError = title.trim() || hasSources ? "" : "Заполните это поле.";
+    const nextDescriptionError = description.trim() || hasSources ? "" : "Заполните это поле.";
     setTitleError(nextTitleError);
     setDescriptionError(nextDescriptionError);
 
@@ -75,6 +101,12 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
     if (nextTitleError || nextDescriptionError) {
       if (nextTitleError) titleRef.current?.focus();
       else descriptionRef.current?.focus();
+      return;
+    }
+
+    // Уточнять нечего, если текст не введён: сразу собираем курс по учебникам.
+    if (!title.trim() && !description.trim()) {
+      await createWithPlan([]);
       return;
     }
 
@@ -104,24 +136,20 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
     setPlanningStatus("ИИ подбирает модули и темы уроков.");
     setStep("planning");
     try {
-      const books: CourseBook[] = [];
-      for (const [index, file] of files.entries()) {
-        setPlanningStatus(`Читаем учебник ${index + 1} из ${files.length}.`);
-        books.push(await readCourseBook(file));
-      }
-      const courseTitle = title.trim() || files[0]?.name.replace(/\.[^.]+$/, "") || "Курс по учебникам";
-      const courseDescription = description.trim() || "Составь учебный курс на основе приложенных учебников.";
+      const courseTitle = title.trim() || "Курс по базе знаний";
+      const courseDescription = description.trim() || "Составь учебный курс на основе выбранных учебников.";
       const answered = asked.map(({ id, text }) => ({ question: text, answer: answers[id] ?? "" }));
+      const sources = pickedBooks.length ? await loadLibraryPlanningSources(pickedBooks) : [];
       setPlanningStatus("ИИ подбирает модули и темы уроков.");
-      const plan = await planCourse(courseTitle, courseDescription, answered, collectPlanningSources(books));
+      const plan = await planCourse(courseTitle, courseDescription, answered, sources);
       const created = await addCourse(
         title.trim() || plan.title,
         description.trim() || plan.summary,
         plan,
-        books.length ? async (course) => {
-          setPlanningStatus("Сохраняем учебники для поиска по урокам.");
+        pickedBooks.length ? async (course) => {
+          setPlanningStatus("Подключаем учебники к курсу.");
           await openPlannedLearning(course, plan);
-          await saveCourseBooks(course.id, books);
+          await attachLibraryBooks(course.id, pickedBooks);
         } : undefined,
       );
       if (!created) {
@@ -153,42 +181,19 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
       >
         <h3 className="text-base font-semibold">Новый курс</h3>
         {isTauri() && (
-          <div className="space-y-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>
-              Выбрать учебники
+          <div className="space-y-1">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setLibraryOpen(true)}>
+              Документы из базы знаний
             </Button>
-            <input ref={fileInput} type="file" accept=".pdf,.md,.txt" multiple hidden disabled={busy}
-              onChange={(event) => {
-                const selected = Array.from(event.currentTarget.files ?? []);
-                event.currentTarget.value = "";
-                if (!selected.length) return;
-                setError("");
-                setTitleError("");
-                setDescriptionError("");
-                const unique = new Map(files.map((file) => [file.name, file]));
-                for (const file of selected) unique.set(file.name, file);
-                setFiles([...unique.values()]);
-              }} />
-            {files.length ? (
-              <>
-                <p className="text-sm text-muted">ИИ составит один курс по выдержкам из выбранных учебников.</p>
-                <ul aria-label="Учебники для курса" className="max-h-32 space-y-1 overflow-y-auto">
-                  {files.map((file) => (
-                    <li key={file.name} className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="min-w-0 wrap-anywhere text-sm">{file.name}</span>
-                      <Button type="button" variant="outline" disabled={busy} aria-label={`Убрать ${file.name}`}
-                        onClick={() => setFiles((previous) => previous.filter(({ name }) => name !== file.name))}>
-                        Убрать
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : <p className="text-sm text-muted">PDF, Markdown или текстовые файлы.</p>}
+            <p className="text-sm text-muted">
+              {pickedBooks.length
+                ? `Выбрано для курса: ${pickedBooks.length}`
+                : library.length ? "База знаний не выбрана." : "В базе знаний пока нет документов."}
+            </p>
           </div>
         )}
         <label className="block space-y-1">
-          <span className="text-sm text-muted">Название курса ({files.length ? "необязательно" : "обязательно"})</span>
+          <span className="text-sm text-muted">Название курса ({pickedBooks.length ? "необязательно" : "обязательно"})</span>
           <input
             ref={titleRef}
             className="control w-full"
@@ -207,7 +212,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
           )}
         </label>
         <label className="block space-y-1">
-          <span className="text-sm text-muted">Чему посвящён курс ({files.length ? "необязательно" : "обязательно"})</span>
+          <span className="text-sm text-muted">Чему посвящён курс ({pickedBooks.length ? "необязательно" : "обязательно"})</span>
           <textarea
             ref={descriptionRef}
             className="control w-full min-h-20 resize-y"
@@ -227,7 +232,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         </label>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>
-            {busy && step === "input" ? "Готовим вопросы…" : files.length ? "Создать курс по учебникам" : "Добавить"}
+            {busy && step === "input" ? "Готовим вопросы…" : "Добавить"}
           </Button>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Отмена</Button>
         </div>
@@ -281,6 +286,21 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         </div>
       )}
 
+      {libraryOpen && (
+        <LibraryPickerDialog
+          books={library}
+          picked={pickedBooks}
+          onToggle={(id, checked) => setPickedBooks((previous) => (
+            checked ? [...previous, id] : previous.filter((item) => item !== id)
+          ))}
+          onDeleted={(id) => {
+            setLibrary((previous) => previous.filter((book) => book.id !== id));
+            setPickedBooks((previous) => previous.filter((item) => item !== id));
+          }}
+          onClose={() => setLibraryOpen(false)}
+        />
+      )}
+
       {step === "planning" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4">
           <div role="status" className="panel w-full max-w-sm space-y-2 text-center">
@@ -290,6 +310,115 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Небольшое окно выбора баз знаний курса: список загруженных документов
+ * с отметкой источников и удалением ненужных.
+ */
+function LibraryPickerDialog({
+  books,
+  picked,
+  onToggle,
+  onDeleted,
+  onClose,
+}: {
+  books: KnowledgeDocument[];
+  picked: string[];
+  onToggle: (id: string, checked: boolean) => void;
+  onDeleted: (id: string) => void;
+  onClose: () => void;
+}): ReactElement {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const target = dialogRef.current?.querySelector<HTMLElement>("input, button");
+    target?.focus();
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        // Пока идёт удаление, закрывать окно нельзя.
+        if (removing) return;
+        onClose();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose, removing]);
+
+  async function remove(book: KnowledgeDocument) {
+    if (removing) return;
+    setRemoving(book.id);
+    setError("");
+    try {
+      await deleteDocument(book.id);
+      onDeleted(book.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось удалить документ.");
+    } finally {
+      setRemoving(null);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="library-picker-title"
+        className="panel w-full max-w-md space-y-3 text-left"
+      >
+        <h3 id="library-picker-title" className="text-base font-semibold">База знаний</h3>
+        <p className="text-sm text-muted">Отметьте документы, которые ИИ учтёт при создании курса.</p>
+
+        {books.length ? (
+          <ul className="max-h-64 space-y-1 overflow-y-auto">
+            {books.map((book) => (
+              <li key={book.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-2 py-1.5">
+                <label className="flex min-w-0 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(book.id)}
+                    onChange={(event) => onToggle(book.id, event.target.checked)}
+                  />
+                  <span className="min-w-0 wrap-anywhere">{book.filename}</span>
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={removing === book.id}
+                  aria-label={`Удалить ${book.filename}`}
+                  onClick={() => void remove(book)}
+                >
+                  {removing === book.id ? "Удаляем…" : "Удалить"}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">В базе знаний пока нет документов.</p>
+        )}
+
+        {error && <p role="alert" className="text-sm text-review">{error}</p>}
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            onClick={onClose}
+            disabled={Boolean(removing)}
+          >
+            {removing ? "Удаляем…" : "Готово"}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
