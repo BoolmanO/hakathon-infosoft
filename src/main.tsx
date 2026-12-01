@@ -21,6 +21,7 @@ import { ModuleExam } from "@/pages/ModuleExam";
 import { LearningContext, openLearning, useLearning } from "@/providers/learning";
 import { getCourses, getSelectedCourseId, subscribeCourses } from "@/providers/courses";
 import { Button } from "@/components/ui/button";
+import { OwlMascot, type OwlPose } from "@/components/OwlMascot";
 import { WelcomeScreen } from "@/pages/WelcomeScreen";
 import { RoadmapPage } from "@/pages/RoadmapPage";
 import { PlanRoadmap } from "@/pages/PlanRoadmap";
@@ -38,6 +39,18 @@ const sections = [
 
 const sidebarItemClassName =
   "relative flex min-h-8 items-center justify-center gap-2 rounded-md text-sm text-muted hover:bg-fill hover:text-ink sm:justify-start sm:px-2.5 max-sm:focus-visible:after:absolute max-sm:focus-visible:after:inset-x-3 max-sm:focus-visible:after:bottom-1 max-sm:focus-visible:after:h-0.5 max-sm:focus-visible:after:bg-ink";
+
+/** Своя поза совы для заголовка каждого раздела. */
+const POSE_BY_PAGE: Partial<Record<string, OwlPose>> = {
+  learning: "reading",
+  roadmap: "thinking",
+  lesson: "explains",
+  review: "sleeping",
+  diagnostics: "thinking",
+  knowledge: "reading",
+  settings: "idle",
+  exam: "explains",
+};
 const navLinkClassName = `${sidebarItemClassName} aria-[current=page]:bg-primary-soft aria-[current=page]:font-semibold aria-[current=page]:text-primary`;
 const cardCountFormatter = new Intl.PluralRules("ru");
 const cardForms = { zero: "карточек", one: "карточка", two: "карточки", few: "карточки", many: "карточек", other: "карточек" };
@@ -182,7 +195,15 @@ function App() {
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
-        {page !== "courses" && <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>}
+        {page !== "courses" && (
+          <div className="mb-5 flex items-center gap-3">
+            <OwlMascot
+              pose={POSE_BY_PAGE[page] ?? "idle"}
+              className="h-12 w-auto shrink-0 drop-shadow-sm"
+            />
+            <h1 className="page-title wrap-break-word">{pageTitle}</h1>
+          </div>
+        )}
         {page === "courses" && <CoursesPage />}
         {page === "learning" && <LearningPage course={course} lesson={usingPlanCourse ? null : currentLesson} hasContent={!usingPlanCourse} />}
         {page === "roadmap" && (usingPlanCourse && plan

@@ -8,7 +8,7 @@ import {
 } from "react";
 import Layers from "lucide-react/icons/layers";
 import Plus from "lucide-react/icons/plus";
-import { KernoMascot } from "@/components/KernoMascot";
+import { OwlMascot, type OwlPose } from "@/components/OwlMascot";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { clarifyCourse, planCourse, type CourseQuestion } from "@/lib/llm";
@@ -21,6 +21,8 @@ import {
   subscribeCourses,
   type AppCourse,
 } from "@/providers/courses";
+
+const CARD_POSES: OwlPose[] = ["reading", "thinking", "explains", "idle", "sleeping"];
 
 function moduleLabel(count: number): string {
   if (count === 0) return "Без содержимого";
@@ -295,7 +297,7 @@ export function CoursesPage(): ReactElement {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-6 text-center">
       <div className="flex flex-col items-center gap-2">
-        <KernoMascot className="h-36 w-auto drop-shadow-sm" />
+        <OwlMascot pose="reading" className="h-36 w-auto drop-shadow-sm" />
         <div className="space-y-2">
           <h2 className="page-title">Курсы</h2>
           <p className="text-sm text-muted">
@@ -308,8 +310,9 @@ export function CoursesPage(): ReactElement {
 
       {courses.length > 0 && (
         <ul className="w-full space-y-3 text-left">
-          {courses.map((course) => {
+          {courses.map((course, index) => {
             const active = course.id === selectedId;
+            const pose = CARD_POSES[index % CARD_POSES.length];
             return (
               <li
                 key={course.id}
@@ -318,6 +321,10 @@ export function CoursesPage(): ReactElement {
                   active && "border-primary-line bg-primary-soft",
                 )}
               >
+                <OwlMascot
+                  pose={pose}
+                  className="h-16 w-16 shrink-0 self-center object-contain"
+                />
                 <button
                   type="button"
                   aria-pressed={active}
