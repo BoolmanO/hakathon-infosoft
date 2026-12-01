@@ -23,7 +23,7 @@ function dayKey(value: Date | number) {
 }
 
 const forecastConfig = {
-  cards: { label: "Карточки", color: "var(--color-review)" },
+  cards: { label: "Карточки", color: "var(--color-primary)" },
 } satisfies ChartConfig;
 
 const historyConfig = {
@@ -123,7 +123,7 @@ export function ReviewStats() {
         <StatTile label="Повторено сегодня" value={doneToday} />
       </div>
 
-      <Card>
+            <Card>
         <CardHeader>
           <CardTitle>Карточки по дням</CardTitle>
           <CardDescription>
@@ -142,16 +142,21 @@ export function ReviewStats() {
                 axisLine={false}
                 width={32}
                 domain={[0, (dataMax: number) => Math.max(4, Math.ceil(dataMax))]}
-            />
-              <CartesianGrid vertical={false} stroke="var(--color-line)" />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
-              <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
+              />
               <ChartTooltip />
-              <Bar dataKey="cards" fill="var(--color-cards)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+              <Bar
+                dataKey="cards"
+                fill="var(--color-cards)"
+                activeBar={{ fill: "var(--color-review)" }}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={32}
+                isAnimationActive={false}
+              />
             </BarChart>
           </ChartContainer>
         </CardContent>
       </Card>
+
 
             <Card>
         <CardHeader>
@@ -176,17 +181,13 @@ export function ReviewStats() {
                 fill="var(--color-reviews)"
                 activeBar={{ fill: "var(--color-review)" }}
                 radius={[4, 4, 0, 0]}
-                maxBarSize={22}
+                maxBarSize={32}
                 isAnimationActive={false}
               />
             </BarChart>
           </ChartContainer>
         </CardContent>
       </Card>
-      <p className="text-xs text-muted">
-        Черновой вариант: данные берутся из локального снапшота обучения. Позже можно добавить выбор периода,
-        разбивку по модулям и переход к карточкам конкретного дня.
-      </p>
     </div>
   );
 }
