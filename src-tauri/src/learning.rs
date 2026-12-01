@@ -8,7 +8,7 @@ pub mod material;
 
 const DATABASE: &str = "sqlite:kerno.db";
 
-async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
+pub(crate) async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
     let connections = databases.0.read().await;
     let Some(DbPool::Sqlite(pool)) = connections.get(DATABASE) else {
         return Err("Хранилище Kerno недоступно.".into());

@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { RoadmapPage } from "@/pages/RoadmapPage";
 import { ReviewStats } from "@/pages/ReviewStats";
 import { Settings } from "@/pages/Settings";
+import { getLessonSources } from "@/lib/rag-runtime";
 import "./styles.css";
 
 const sections = [
@@ -68,7 +69,7 @@ function PlannedCourseWorkspace({ course }: { course: AppCourse }) {
 
   useEffect(() => {
     let active = true;
-    openPlannedLearning(course, course.plan).then(
+    openPlannedLearning(course, course.plan, getLessonSources).then(
       (loaded) => { if (active) setLearning(loaded); },
       (error: unknown) => {
         if (!active) return;
@@ -193,7 +194,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
             </a>
             {page !== "knowledge" && (
               <div className="hidden sm:block">
-                <KnowledgeBase compact />
+                <KnowledgeBase key={course.id} courseId={course.id} compact />
               </div>
             )}
           </div>
@@ -242,7 +243,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
         {page === "diagnostics" && (planned ? <p className="panel text-sm">Диагностика доступна во встроенном курсе Python.</p> : <DiagnosticsPage />)}
         {page === "settings" && <Settings />}
         {page === "knowledge" && (
-          <div className="panel"><KnowledgeBase /></div>
+          <div className="panel"><KnowledgeBase key={course.id} courseId={course.id} /></div>
         )}
       </main>
     </div>
