@@ -26,6 +26,32 @@ function prefersDark() {
   return systemScheme.matches;
 }
 
+const themeTransitionClass = "theme-transition";
+const themeTransitionMs = 700;
+let themeTransitionTimer = 0;
+
+// Запасной вариант, когда View Transitions не поддерживаются: общая смена цветов.
+function playFallbackTransition() {
+  const root = document.documentElement;
+  root.classList.add(themeTransitionClass);
+  window.clearTimeout(themeTransitionTimer);
+  themeTransitionTimer = window.setTimeout(() => {
+    root.classList.remove(themeTransitionClass);
+  }, themeTransitionMs);
+}
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+// Плавное растворение: без перелистывания, новый слой мягко проявляется (см. styles.css).
+function applyThemeChange(apply: () => void) {
+  if (reduceMotion.matches || typeof document.startViewTransition !== "function") {
+    playFallbackTransition();
+    apply();
+    return;
+  }
+  document.startViewTransition(apply);
+}
+
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState(readTheme);
   const systemIsDark = useSyncExternalStore(subscribeToSystemScheme, prefersDark);
@@ -40,7 +66,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   function changeTheme(dark: boolean) {
     const nextTheme = dark ? "dark" : "light";
-    setTheme(nextTheme);
+    applyThemeChange(() => setTheme(nextTheme));
     try {
       localStorage.setItem(themeKey, nextTheme);
     } catch {
