@@ -8,13 +8,13 @@ export type ChatMessage = { role: "system" | "user" | "assistant"; content: stri
  * Сам HTTP-запрос делает Rust (команда `llm_chat`): CSP приложения запрещает
  * фронтенду внешние запросы, а ключ хранится в SQLite и не попадает в JS.
  */
-export async function chat(messages: ChatMessage[]): Promise<string> {
+export async function chat(messages: ChatMessage[], modelKind: "default" | "fast" = "default"): Promise<string> {
   // В обычном браузере (без окна Tauri) IPC недоступен — говорим об этом прямо.
   if (!isTauri()) {
     throw new Error("Генерация курса работает только в приложении Kerno, не в браузере.");
   }
   try {
-    const reply = await invoke<{ content: string }>("llm_chat", { messages });
+    const reply = await invoke<{ content: string }>("llm_chat", { messages, modelKind });
     return reply.content;
   } catch (cause) {
     if (typeof cause === "string" && cause.trim()) throw new Error(cause);

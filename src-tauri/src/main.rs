@@ -2,6 +2,7 @@
 
 mod learning;
 mod llm;
+mod rag;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -48,7 +49,8 @@ fn main() {
             learning::material::delete_planned_course,
             learning::exam::load_exam_variant,
             learning::exam::save_exam_variant,
-            llm::llm_chat
+            llm::llm_chat,
+            rag::replace_rag_document
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Kerno");
