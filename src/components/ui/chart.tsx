@@ -19,6 +19,7 @@ export type ChartConfig = Record<
   )
 >;
 
+
 type ChartContextProps = { config: ChartConfig };
 
 const ChartContext = React.createContext<ChartContextProps | null>(null);
@@ -87,7 +88,38 @@ ${colorConfig
   );
 }
 
-const ChartTooltip = RechartsPrimitive.Tooltip;
+function ChartTooltip({
+  cursor = { fill: "var(--color-fill)", opacity: 0.45 },
+  ...props
+}: React.ComponentProps<typeof RechartsPrimitive.Tooltip>) {
+  const { config } = useChart();
+
+  return (
+    <RechartsPrimitive.Tooltip
+      cursor={cursor}
+      content={({ active, payload, label }) => {
+        if (!active || !payload?.length) return null;
+        return (
+          <div className="panel min-w-[8rem] px-3 py-2 text-xs shadow-md">
+            <p className="font-semibold text-ink">{label}</p>
+            {payload.map((entry) => {
+              const key = String(entry.dataKey ?? entry.name ?? "");
+              const itemConfig = config[key];
+              return (
+                <p key={key} className="mt-1 text-muted">
+                  {itemConfig?.label ?? entry.name}:{" "}
+                  <span className="font-semibold text-ink">{entry.value}</span>
+                </p>
+              );
+            })}
+          </div>
+        );
+      }}
+      {...props}
+    />
+  );
+}
+
 
 export {
   ChartContainer,

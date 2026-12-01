@@ -133,35 +133,56 @@ export function ReviewStats() {
         </CardHeader>
         <CardContent>
           <ChartContainer config={forecastConfig} className="h-56 w-full">
-            <BarChart data={forecast} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+            <BarChart data={forecast} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid vertical={false} stroke="var(--color-line)" />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
+              <YAxis
+                allowDecimals={false}
+                tickLine={false}
+                axisLine={false}
+                width={32}
+                domain={[0, (dataMax: number) => Math.max(4, Math.ceil(dataMax))]}
+            />
               <CartesianGrid vertical={false} stroke="var(--color-line)" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
               <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
-              <ChartTooltip cursor={false} />
+              <ChartTooltip />
               <Bar dataKey="cards" fill="var(--color-cards)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
             </BarChart>
           </ChartContainer>
         </CardContent>
       </Card>
 
-      <Card>
+            <Card>
         <CardHeader>
           <CardTitle>Повторения по дням</CardTitle>
           <CardDescription>Сколько карточек оценено за последние {HISTORY_DAYS} дней</CardDescription>
         </CardHeader>
         <CardContent>
           <ChartContainer config={historyConfig} className="h-44 w-full">
-            <BarChart data={history} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+            <BarChart data={history} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--color-line)" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" />
-              <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
-              <ChartTooltip cursor={false} />
-              <Bar dataKey="reviews" fill="var(--color-reviews)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+              <YAxis
+                allowDecimals={false}
+                tickLine={false}
+                axisLine={false}
+                width={32}
+                domain={[0, (dataMax: number) => Math.max(4, Math.ceil(dataMax))]}
+              />
+              <ChartTooltip />
+              <Bar
+                dataKey="reviews"
+                fill="var(--color-reviews)"
+                activeBar={{ fill: "var(--color-review)" }}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={22}
+                isAnimationActive={false}
+              />
             </BarChart>
           </ChartContainer>
         </CardContent>
       </Card>
-
       <p className="text-xs text-muted">
         Черновой вариант: данные берутся из локального снапшота обучения. Позже можно добавить выбор периода,
         разбивку по модулям и переход к карточкам конкретного дня.
