@@ -16,10 +16,12 @@ SELECT json_object(
             'schedule', json_object(
                 'dueAt', due_at, 'lastReviewAt', last_review, 'stability', stability, 'difficulty', difficulty,
                 'elapsedDays', elapsed_days, 'scheduledDays', scheduled_days, 'learningSteps', learning_steps,
-                'reps', reps, 'lapses', lapses, 'state', state)))
+                'reps', reps, 'lapses', lapses, 'state', state,
+                'level', level, 'easyStreak', easy_streak)))
             FROM (SELECT id, course_id, lesson_id, module_id, source_type, front_md, back_md, created_at,
                          due_at, last_review, stability, difficulty, elapsed_days, scheduled_days, learning_steps,
-                         reps, lapses, state FROM flashcards WHERE course_id = r.course_id ORDER BY rowid)),
+                         reps, lapses, state, level, easy_streak
+                  FROM flashcards WHERE course_id = r.course_id ORDER BY rowid)),
         'reviews', (SELECT json_group_array(json_object(
             'id', id, 'cardId', card_id, 'rating', rating, 'reviewedAt', reviewed_at, 'nextDueAt', next_due_at))
             FROM (SELECT log.id, log.card_id, log.rating, log.reviewed_at, log.next_due_at FROM review_logs log
