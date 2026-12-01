@@ -81,27 +81,27 @@
 
     @variant dark {
       @apply scheme-dark;
-      --color-canvas: #171624;
-      --color-surface: #211e30;
-      --color-ink: #eeebf8;
-      --color-muted: #bcb5d0;
-      --color-line: #3d3650;
-      --color-control-line: #847b9d;
-      --color-fill: #2c273e;
-      --color-fill-hover: #39324e;
+      --color-canvas: #100d1f;
+      --color-surface: #1c1733;
+      --color-ink: #f4f0ff;
+      --color-muted: #b8aed3;
+      --color-line: #30264d;
+      --color-control-line: #6f649b;
+      --color-fill: #241e3d;
+      --color-fill-hover: #2f2850;
 
-      --color-primary: #b9aaff;
-      --color-primary-hover: #cbbfff;
-      --color-primary-foreground: #211549;
-      --color-primary-soft: #302550;
-      --color-primary-line: #564578;
-      --color-library: #84e1c8;
-      --color-library-soft: #1c3534;
-      --color-library-line: #487f72;
-      --color-review: #f1a6cc;
-      --color-review-soft: #3b273e;
-      --color-lesson: #f3be7c;
-      --color-lesson-soft: #382b28;
+      --color-primary: #9b7bff;
+      --color-primary-hover: #b197ff;
+      --color-primary-foreground: #14102a;
+      --color-primary-soft: #2a2149;
+      --color-primary-line: #4b3d7a;
+      --color-library: #5dc9e8;
+      --color-library-soft: #16303b;
+      --color-library-line: #3c7f95;
+      --color-review: #f08bc4;
+      --color-review-soft: #3a2338;
+      --color-lesson: #b8aed3;
+      --color-lesson-soft: #29223f;
     }
   }
 
@@ -121,16 +121,16 @@
 
 @layer base {
   /*
-   * Запасной вариант, если View Transitions недоступны:
-   * класс вешает ThemeToggle только на время переключения.
+   * Мягкое перетекание темы, как в iOS: цвета плавно растворяются друг в друге.
+   * Класс вешает ThemeToggle только на время переключения.
    */
   :root.theme-transition,
   :root.theme-transition *,
   :root.theme-transition *::before,
   :root.theme-transition *::after {
     transition-property: background-color, border-color, color, fill, stroke, outline-color, box-shadow, text-decoration-color;
-    transition-duration: 140ms;
-    transition-timing-function: ease-out;
+    transition-duration: 700ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
     transition-delay: 0s;
   }
 
@@ -145,8 +145,8 @@
 }
 
 /*
- * Смена темы заливкой слева направо.
- * Старая тема остаётся снимком внизу, новая раскрывается слева направо через clip-path.
+ * Плавная смена темы: старая и новая тема мягко растворяются друг в друге.
+ * Без перелистывания и без жёсткой границы.
  */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -156,24 +156,36 @@
 
 ::view-transition-old(root) {
   z-index: 1;
+  animation: theme-fade-out 700ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 ::view-transition-new(root) {
   z-index: 2;
-  animation: theme-wipe-left-to-right 160ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: theme-fade-in 700ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
-@keyframes theme-wipe-left-to-right {
+@keyframes theme-fade-out {
   from {
-    clip-path: inset(0 100% 0 0);
+    opacity: 1;
   }
 
   to {
-    clip-path: inset(0 0 0 0);
+    opacity: 0;
+  }
+}
+
+@keyframes theme-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
   ::view-transition-new(root) {
     animation-duration: 1ms;
   }
@@ -218,4 +230,280 @@
   .markdown .katex-display { @apply overflow-x-auto overflow-y-hidden; }
   .markdown table { @apply block overflow-x-auto; }
   .markdown :where(td, th) { @apply border border-line px-2 py-1; }
+}
+
+/* ============================================================
+   Стартовый экран (Welcome)
+   Асимметричная сетка: текст слева, персонаж справа.
+   ============================================================ */
+
+@layer components {
+  .welcome {
+    @apply relative min-h-dvh overflow-hidden bg-canvas text-ink;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "brand"
+      "body"
+      "foot";
+  }
+
+  /* Мягкое свечение под персонажем — задаёт глубину, не превращаясь в градиентный шум. */
+  .welcome::before {
+    content: "";
+    @apply pointer-events-none absolute inset-0 -z-10;
+    background: radial-gradient(
+      58% 46% at 72% 46%,
+      color-mix(in oklab, var(--color-primary) 16%, transparent) 0%,
+      transparent 72%
+    );
+  }
+
+  .welcome-brand {
+    @apply relative z-10 flex items-baseline gap-2.5 px-6 pt-7 sm:px-10 sm:pt-9 lg:px-14;
+    grid-area: brand;
+  }
+
+  .welcome-logo {
+    @apply text-[1.375rem] leading-none font-semibold text-ink;
+    font-family: Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -0.035em;
+    font-stretch: 92%;
+  }
+
+  .welcome-logo-dot {
+    @apply inline-block size-1.5 rounded-full align-super text-primary;
+    background-color: currentColor;
+    margin-left: 0.1em;
+    vertical-align: 0.55em;
+  }
+
+  .welcome-brand-note {
+    @apply text-[0.6875rem] tracking-[0.14em] text-muted uppercase;
+  }
+
+  .welcome-body {
+    @apply relative z-10;
+    grid-area: body;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 2rem;
+    padding: 2.5rem 1.5rem 3rem;
+  }
+
+  .welcome-copy {
+    @apply max-w-[34rem];
+  }
+
+  .welcome-eyebrow {
+    @apply text-[0.6875rem] font-medium tracking-[0.16em] text-primary uppercase;
+    margin-bottom: 1.125rem;
+  }
+
+  .welcome-title {
+    @apply text-[2.125rem] font-semibold text-ink;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  .welcome-title em {
+    @apply text-primary not-italic;
+  }
+
+  .welcome-lede {
+    @apply text-[0.9375rem] text-muted;
+    line-height: 1.65;
+    max-width: 32ch;
+    margin-top: 1.25rem;
+    text-wrap: pretty;
+  }
+
+  .welcome-cta {
+    @apply mt-7 inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-5 text-[0.9375rem] font-medium text-primary-foreground;
+    transition: background-color 160ms ease, transform 160ms ease;
+  }
+
+  .welcome-cta:hover {
+    @apply bg-primary-hover;
+  }
+
+  .welcome-cta:active {
+    transform: translateY(1px);
+  }
+
+  .welcome-cta-arrow {
+    transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .welcome-cta:hover .welcome-cta-arrow {
+    transform: translateX(3px);
+  }
+
+  /* --- персонаж --- */
+
+  .welcome-stage {
+    @apply relative mx-auto flex w-full max-w-[24rem] items-center justify-center;
+    min-height: 20rem;
+  }
+
+  .welcome-figure {
+    @apply relative select-none;
+    transform-origin: 50% 88%;
+    animation: welcome-breathe 9s ease-in-out infinite;
+  }
+
+  .welcome-figure img {
+    @apply block h-auto w-full;
+    filter: drop-shadow(0 22px 34px color-mix(in oklab, var(--color-ink) 22%, transparent));
+  }
+
+  /* Лёгкий поворот головы за курсором: смещение всего кадра, очень мягкое. */
+  .welcome-figure-tilt {
+    transition: transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  /* Веки: два овала поверх глаз, закрывающиеся кратковременно. */
+  .welcome-eye {
+    @apply pointer-events-none absolute origin-center;
+    background-color: var(--eye-lid, #d9b79f);
+    border-radius: 50%;
+    opacity: 0;
+    animation: welcome-blink var(--blink-duration, 5.2s) infinite;
+    transform: scaleY(0);
+  }
+
+  .welcome-eye-right {
+    animation-delay: 0.06s;
+  }
+
+  /* Приветственная реплика */
+  .welcome-tip {
+    @apply absolute z-20 max-w-[16rem] rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[0.8125rem] leading-snug text-ink;
+    top: 2%;
+    right: 0;
+    box-shadow: 0 10px 30px color-mix(in oklab, var(--color-ink) 14%, transparent);
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+    transition: opacity 380ms ease, transform 380ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  .welcome-tip[data-visible="true"] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .welcome-tip::after {
+    content: "";
+    @apply absolute size-2.5 rotate-45 border-r border-b border-line bg-surface;
+    bottom: -6px;
+    left: 1.75rem;
+  }
+
+  .welcome-foot {
+    @apply relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-line px-6 py-4 text-[0.6875rem] text-muted sm:px-10 lg:px-14;
+    grid-area: foot;
+  }
+
+  .welcome-foot-mark {
+    @apply tracking-[0.1em] uppercase;
+  }
+
+  /* Появление блоков */
+  .welcome-reveal {
+    opacity: 0;
+    transform: translateY(10px);
+    animation: welcome-rise 620ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  }
+
+  .welcome-reveal-2 { animation-delay: 90ms; }
+  .welcome-reveal-3 { animation-delay: 180ms; }
+  .welcome-reveal-4 { animation-delay: 270ms; }
+  .welcome-reveal-figure { animation-delay: 120ms; }
+
+  /* --- планшет / десктоп: асимметрия --- */
+
+  @media (min-width: 768px) {
+    .welcome-body {
+      grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
+      align-items: center;
+      gap: 2.5rem;
+      padding: 2rem 2.5rem 2.5rem;
+    }
+
+    .welcome-title {
+      font-size: 2.625rem;
+    }
+
+    .welcome-stage {
+      max-width: 26rem;
+      min-height: 26rem;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .welcome-body {
+      grid-template-columns: minmax(0, 33rem) minmax(0, 1fr);
+      gap: 3.5rem;
+      padding: clamp(2rem, 4vh, 3.5rem) 3.5rem clamp(2rem, 4vh, 3rem);
+      align-content: stretch;
+    }
+
+    .welcome-title {
+      font-size: 3.125rem;
+    }
+
+    .welcome-lede {
+      font-size: 1rem;
+      max-width: 34ch;
+    }
+
+    .welcome-stage {
+      max-width: 30rem;
+      min-height: 30rem;
+      margin-left: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .welcome-figure,
+    .welcome-eye {
+      animation: none;
+    }
+
+    .welcome-reveal {
+      opacity: 1;
+      transform: none;
+      animation: none;
+    }
+  }
+}
+
+@keyframes welcome-rise {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes welcome-breathe {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.004);
+  }
+}
+
+@keyframes welcome-blink {
+  0%, 92.5%, 100% {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  94%, 96% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
 }

@@ -21,6 +21,7 @@ import { ModuleExam } from "@/pages/ModuleExam";
 import { LearningContext, openLearning, useLearning } from "@/providers/learning";
 import { getCourses, getSelectedCourseId, subscribeCourses } from "@/providers/courses";
 import { Button } from "@/components/ui/button";
+import { WelcomeScreen } from "@/pages/WelcomeScreen";
 import { RoadmapPage } from "@/pages/RoadmapPage";
 import { PlanRoadmap } from "@/pages/PlanRoadmap";
 import { Settings } from "@/pages/Settings";
@@ -54,9 +55,11 @@ function App() {
   const learning = useLearning();
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
   const [, section, entityId] = route.split("/");
-  const page = section === "knowledge" || section === "settings" || section === "exam" || section === "courses"
-    ? section
-    : sections.find(({ id }) => id === section)?.id ?? "courses";
+  const page = section === ""
+    ? "welcome"
+    : section === "knowledge" || section === "settings" || section === "exam" || section === "courses"
+      ? section
+      : sections.find(({ id }) => id === section)?.id ?? "courses";
   const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
   // Выбранный в реестре курс может быть не встроенным: у него пока только план ИИ.
   const appCourses = useSyncExternalStore(subscribeCourses, getCourses);
@@ -114,6 +117,10 @@ function App() {
       window.removeEventListener("drop", preventFileNavigation);
     };
   }, []);
+
+  if (page === "welcome") {
+    return <WelcomeScreen onStart={() => { window.location.hash = "#/courses"; }} />;
+  }
 
   return (
     <div className="grid min-h-dvh grid-cols-[3.5rem_minmax(0,1fr)] sm:grid-cols-[13rem_minmax(0,1fr)]">

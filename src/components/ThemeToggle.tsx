@@ -27,7 +27,7 @@ function prefersDark() {
 }
 
 const themeTransitionClass = "theme-transition";
-const themeTransitionMs = 140;
+const themeTransitionMs = 700;
 let themeTransitionTimer = 0;
 
 // Запасной вариант, когда View Transitions не поддерживаются: общая смена цветов.
@@ -42,7 +42,7 @@ function playFallbackTransition() {
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-// Заливка слева направо: новый снимок раскрывается через clip-path (см. styles.css).
+// Плавное растворение: без перелистывания, новый слой мягко проявляется (см. styles.css).
 function applyThemeChange(apply: () => void) {
   if (reduceMotion.matches || typeof document.startViewTransition !== "function") {
     playFallbackTransition();
