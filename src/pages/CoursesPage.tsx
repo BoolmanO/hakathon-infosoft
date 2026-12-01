@@ -7,9 +7,13 @@ import {
   type ReactElement,
 } from "react";
 import Plus from "lucide-react/icons/plus";
+import { isTauri } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { clarifyCourse, planCourse, type CourseQuestion } from "@/lib/llm";
+import { readCourseBook, saveCourseBooks, type CourseBook } from "@/lib/rag-runtime";
+import { collectPlanningSources } from "@/services/rag/planningSources";
+import { openPlannedLearning } from "@/providers/learning";
 import {
   addCourse,
   getCourses,
@@ -33,10 +37,13 @@ function moduleLabel(count: number): string {
 function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [planningStatus, setPlanningStatus] = useState("");
   const [titleError, setTitleError] = useState("");
   const [descriptionError, setDescriptionError] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const firstAnswerRef = useRef<HTMLTextAreaElement>(null);
 
   // Мастер: ввод → уточняющие вопросы ИИ в модальном окне → генерация курса.
@@ -55,6 +62,10 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || step !== "input") return;
+    if (files.length) {
+      await createWithPlan([]);
+      return;
+    }
     const nextTitleError = title.trim() ? "" : "Заполните это поле.";
     const nextDescriptionError = description.trim() ? "" : "Заполните это поле.";
     setTitleError(nextTitleError);
@@ -90,11 +101,29 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
 
   async function createWithPlan(asked: CourseQuestion[]) {
     setError("");
+    setPlanningStatus("ИИ подбирает модули и темы уроков.");
     setStep("planning");
     try {
+      const books: CourseBook[] = [];
+      for (const [index, file] of files.entries()) {
+        setPlanningStatus(`Читаем учебник ${index + 1} из ${files.length}.`);
+        books.push(await readCourseBook(file));
+      }
+      const courseTitle = title.trim() || files[0]?.name.replace(/\.[^.]+$/, "") || "Курс по учебникам";
+      const courseDescription = description.trim() || "Составь учебный курс на основе приложенных учебников.";
       const answered = asked.map(({ id, text }) => ({ question: text, answer: answers[id] ?? "" }));
-      const plan = await planCourse(title, description, answered);
-      const created = addCourse(title, description, plan);
+      setPlanningStatus("ИИ подбирает модули и темы уроков.");
+      const plan = await planCourse(courseTitle, courseDescription, answered, collectPlanningSources(books));
+      const created = await addCourse(
+        title.trim() || plan.title,
+        description.trim() || plan.summary,
+        plan,
+        books.length ? async (course) => {
+          setPlanningStatus("Сохраняем учебники для поиска по урокам.");
+          await openPlannedLearning(course, plan);
+          await saveCourseBooks(course.id, books);
+        } : undefined,
+      );
       if (!created) {
         setError("Курс с таким названием уже есть.");
         setStep("input");
@@ -123,8 +152,43 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         }}
       >
         <h3 className="text-base font-semibold">Новый курс</h3>
+        {isTauri() && (
+          <div className="space-y-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>
+              Выбрать учебники
+            </Button>
+            <input ref={fileInput} type="file" accept=".pdf,.md,.txt" multiple hidden disabled={busy}
+              onChange={(event) => {
+                const selected = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (!selected.length) return;
+                setError("");
+                setTitleError("");
+                setDescriptionError("");
+                const unique = new Map(files.map((file) => [file.name, file]));
+                for (const file of selected) unique.set(file.name, file);
+                setFiles([...unique.values()]);
+              }} />
+            {files.length ? (
+              <>
+                <p className="text-sm text-muted">ИИ составит один курс по выдержкам из выбранных учебников.</p>
+                <ul aria-label="Учебники для курса" className="max-h-32 space-y-1 overflow-y-auto">
+                  {files.map((file) => (
+                    <li key={file.name} className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="min-w-0 wrap-anywhere text-sm">{file.name}</span>
+                      <Button type="button" variant="outline" disabled={busy} aria-label={`Убрать ${file.name}`}
+                        onClick={() => setFiles((previous) => previous.filter(({ name }) => name !== file.name))}>
+                        Убрать
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : <p className="text-sm text-muted">PDF, Markdown или текстовые файлы.</p>}
+          </div>
+        )}
         <label className="block space-y-1">
-          <span className="text-sm text-muted">Название курса (обязательно)</span>
+          <span className="text-sm text-muted">Название курса ({files.length ? "необязательно" : "обязательно"})</span>
           <input
             ref={titleRef}
             className="control w-full"
@@ -143,7 +207,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
           )}
         </label>
         <label className="block space-y-1">
-          <span className="text-sm text-muted">Чему посвящён курс (обязательно)</span>
+          <span className="text-sm text-muted">Чему посвящён курс ({files.length ? "необязательно" : "обязательно"})</span>
           <textarea
             ref={descriptionRef}
             className="control w-full min-h-20 resize-y"
@@ -163,7 +227,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         </label>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>
-            {busy && step === "input" ? "Готовим вопросы…" : "Добавить"}
+            {busy && step === "input" ? "Готовим вопросы…" : files.length ? "Создать курс по учебникам" : "Добавить"}
           </Button>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Отмена</Button>
         </div>
@@ -221,7 +285,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4">
           <div role="status" className="panel w-full max-w-sm space-y-2 text-center">
             <p className="text-base font-semibold">Собираем курс…</p>
-            <p className="text-sm text-muted">ИИ подбирает модули и темы уроков.</p>
+            <p className="text-sm text-muted">{planningStatus}</p>
           </div>
         </div>
       )}

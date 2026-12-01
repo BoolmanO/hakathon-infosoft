@@ -3,6 +3,55 @@ use sqlx::SqlitePool;
 use tauri::{ipc::Channel, State};
 use tauri_plugin_sql::DbInstances;
 
+const LIBRARY_ID: &str = "kerno-library";
+
+#[tauri::command]
+pub async fn attach_library_books(
+    databases: State<'_, DbInstances>,
+    course_id: String,
+    document_ids: Vec<String>,
+) -> Result<(), String> {
+    let pool = crate::learning::pool(&databases).await?;
+    link_books(&pool, &course_id, &document_ids).await
+}
+
+async fn link_books(
+    pool: &SqlitePool,
+    course_id: &str,
+    document_ids: &[String],
+) -> Result<(), String> {
+    let mut tx = pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(storage_error)?;
+    let has_course: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM courses WHERE id = ?)")
+        .bind(course_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(storage_error)?;
+    if !has_course || course_id == LIBRARY_ID {
+        return Err("Курс не найден.".into());
+    }
+
+    for id in document_ids {
+        let is_library_book: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM documents WHERE id = ? AND course_id = ?)",
+        )
+        .bind(id)
+        .bind(LIBRARY_ID)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(storage_error)?;
+        if !is_library_book {
+            return Err("Выбранный учебник не найден в библиотеке.".into());
+        }
+        sqlx::query("INSERT INTO course_documents (course_id, document_id) VALUES (?, ?) ON CONFLICT DO NOTHING")
+            .bind(course_id).bind(id).execute(&mut *tx).await.map_err(storage_error)?;
+    }
+    tx.commit().await.map_err(storage_error)?;
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct ParsedChunk {
     content: String,
@@ -84,16 +133,38 @@ async fn write_document(
         return Err("Курс не найден. Открой курс перед импортом.".into());
     }
 
-    // Удаляем и записываем на том же соединении; FTS обновляется триггерами.
-    sqlx::query("DELETE FROM document_chunks WHERE document_id IN (SELECT id FROM documents WHERE course_id = ? AND filename = ?)")
-        .bind(&document.course_id).bind(&document.filename)
-        .execute(&mut *tx).await.map_err(storage_error)?;
-    sqlx::query("DELETE FROM documents WHERE course_id = ? AND filename = ?")
+    // У общей книги постоянный идентификатор: курсы могут на неё ссылаться.
+    if document.course_id == LIBRARY_ID {
+        let duplicate: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM documents WHERE course_id = ? AND filename = ?)",
+        )
         .bind(&document.course_id)
         .bind(&document.filename)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(storage_error)?;
+        if duplicate {
+            return Err(format!(
+                "В библиотеке уже есть файл «{}».",
+                document.filename
+            ));
+        }
+    } else {
+        // При повторном импорте старой привязанной книги отвязываем её только от этого курса.
+        sqlx::query("DELETE FROM course_documents WHERE course_id = ? AND document_id IN (SELECT id FROM documents WHERE course_id = ? AND filename = ?)")
+        .bind(&document.course_id).bind(LIBRARY_ID).bind(&document.filename)
+        .execute(&mut *tx).await.map_err(storage_error)?;
+        // Удаляем и записываем на том же соединении; FTS обновляется триггерами.
+        sqlx::query("DELETE FROM document_chunks WHERE document_id IN (SELECT id FROM documents WHERE course_id = ? AND filename = ?)")
+        .bind(&document.course_id).bind(&document.filename)
+        .execute(&mut *tx).await.map_err(storage_error)?;
+        sqlx::query("DELETE FROM documents WHERE course_id = ? AND filename = ?")
+            .bind(&document.course_id)
+            .bind(&document.filename)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage_error)?;
+    }
     sqlx::query("INSERT INTO documents (id, course_id, filename, file_type, total_chunks, created_at) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(&document.document_id).bind(&document.course_id)
         .bind(&document.filename).bind(&document.file_type)
@@ -127,6 +198,65 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     #[test]
+    fn a_library_book_can_be_linked_to_multiple_courses() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::raw_sql(include_str!("../migrations/0001_initial.sql"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO courses (id, title, created_at) VALUES ('one', 'One', 'now'), ('two', 'Two', 'now');
+                 INSERT INTO documents (id, course_id, filename, file_type, total_chunks, created_at)
+                 VALUES ('book', 'one', 'book.txt', 'txt', 1, 'now');
+                 INSERT INTO document_chunks (document_id, course_id, content) VALUES ('book', 'one', 'Рекурсия');",
+            ).execute(&pool).await.unwrap();
+            sqlx::raw_sql(include_str!("../migrations/0004_shared_library.sql"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            let owner: String =
+                sqlx::query_scalar("SELECT course_id FROM documents WHERE id = 'book'")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(owner, LIBRARY_ID);
+            assert!(link_books(&pool, "two", &["book".into(), "missing".into()])
+                .await
+                .is_err());
+            let links: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM course_documents WHERE document_id = 'book'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                links, 1,
+                "migration preserves the old link and a failed request adds none"
+            );
+            link_books(&pool, "two", &["book".into(), "book".into()])
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM courses WHERE id = 'one'")
+                .execute(&pool)
+                .await
+                .unwrap();
+            let hits: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM chunks_fts JOIN course_documents cd ON cd.document_id = chunks_fts.document_id
+                 WHERE chunks_fts MATCH 'рекурсия' AND cd.course_id = 'two'",
+            ).fetch_one(&pool).await.unwrap();
+            assert_eq!(
+                hits, 1,
+                "one indexed copy survives deletion of the original course"
+            );
+        });
+    }
+
+    #[test]
     fn document_replacement_is_atomic_and_fts_is_course_scoped() {
         tauri::async_runtime::block_on(async {
             let pool = SqlitePoolOptions::new()
@@ -135,6 +265,10 @@ mod tests {
                 .await
                 .unwrap();
             sqlx::raw_sql(include_str!("../migrations/0001_initial.sql"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::raw_sql(include_str!("../migrations/0004_shared_library.sql"))
                 .execute(&pool)
                 .await
                 .unwrap();

@@ -10,6 +10,7 @@ test("Генератор урока получает текст и страни�
   t.after(() => sqlite.close());
   // Проверяем настоящую миграцию приложения, включая FTS-триггеры.
   sqlite.exec(readFileSync("src-tauri/migrations/0001_initial.sql", "utf8"));
+  sqlite.exec(readFileSync("src-tauri/migrations/0004_shared_library.sql", "utf8"));
   sqlite.exec(`INSERT INTO courses (id, title, created_at) VALUES ('one', 'One', 'now'), ('two', 'Two', 'now'), ('empty', 'Empty', 'now');
     INSERT INTO documents (id, course_id, filename, file_type, total_chunks, created_at)
       VALUES ('pdf', 'one', 'book.pdf', 'pdf', 1, 'now'), ('txt', 'one', 'notes.txt', 'txt', 1, 'now'), ('other', 'two', 'secret.pdf', 'pdf', 1, 'now');

@@ -37,11 +37,11 @@ export async function searchChunks(
      FROM chunks_fts
      JOIN document_chunks AS c ON c.id = chunks_fts.rowid
      JOIN documents AS d ON d.id = c.document_id
+     JOIN course_documents AS cd ON cd.document_id = d.id
      WHERE chunks_fts MATCH ?
-       AND c.course_id = ?
-       AND d.course_id = ?
+       AND cd.course_id = ?
      ORDER BY score ASC, c.id ASC
      LIMIT 6`,
-    [query, courseId, courseId]
+    [query, courseId]
   );
 }

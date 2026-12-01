@@ -11,28 +11,15 @@ test("Поиск возвращает источник только из выб�
   const database = new DatabaseSync(":memory:");
   t.after(() => database.close());
 
-  database.exec(`
-    CREATE TABLE documents (
-      id TEXT PRIMARY KEY,
-      course_id TEXT NOT NULL,
-      filename TEXT NOT NULL
-    );
-
-    CREATE TABLE document_chunks (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      document_id TEXT NOT NULL,
-      course_id TEXT NOT NULL,
-      page_number INTEGER,
-      content TEXT NOT NULL
-    );
-  `);
-
-  database.exec(readFileSync("src/services/rag/fits.sql", "utf8"));
+  database.exec(readFileSync("src-tauri/migrations/0001_initial.sql", "utf8"));
+  database.exec("INSERT INTO courses (id,title,created_at) VALUES ('course-1','One','now'),('course-2','Two','now'),('course-3','Three','now')");
+  database.exec(readFileSync("src-tauri/migrations/0004_shared_library.sql", "utf8"));
 
   database.prepare(`
-    INSERT INTO documents (id, course_id, filename)
-    VALUES (?, ?, ?)
-  `).run("doc-1", "course-1", "book.pdf");
+    INSERT INTO documents (id, course_id, filename, file_type, created_at)
+    VALUES (?, ?, ?, 'pdf', 'now')
+  `).run("doc-1", "kerno-library", "book.pdf");
+  database.exec("INSERT INTO course_documents VALUES ('course-1', 'doc-1'), ('course-3', 'doc-1')");
 
   database.prepare(`
     INSERT INTO document_chunks
@@ -60,4 +47,8 @@ test("Поиск возвращает источник только из выб�
   const otherCourse = await searchChunks(db, "course-2", ["степенной"]);
 
   assert.deepEqual(otherCourse, []);
+  assert.deepEqual(await searchChunks(db, "course-3", ["степенной"]), results);
+  database.exec("DELETE FROM courses WHERE id = 'course-1'");
+  assert.deepEqual(await searchChunks(db, "course-3", ["степенной"]), results);
+  assert.deepEqual(await searchChunks(db, "course-1", ["степенной"]), []);
 });

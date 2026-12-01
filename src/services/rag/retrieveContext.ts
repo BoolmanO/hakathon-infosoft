@@ -16,10 +16,10 @@ export async function retrieveContext(
   const sources = await db.select<{ id: number }[]>(
     `SELECT c.id
      FROM document_chunks AS c
-     JOIN documents AS d ON d.id = c.document_id
-     WHERE c.course_id = ? AND d.course_id = ?
+     JOIN course_documents AS cd ON cd.document_id = c.document_id
+     WHERE cd.course_id = ?
      LIMIT 1`,
-    [courseId, courseId]
+    [courseId]
   );
 
   if (sources.length === 0) {

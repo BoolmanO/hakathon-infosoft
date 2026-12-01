@@ -17,6 +17,7 @@ test("Импорт PDF позволяет найти источник на ст�
 
   sqlite.exec("PRAGMA foreign_keys = ON");
   sqlite.exec(readFileSync("src-tauri/migrations/0001_initial.sql", "utf8"));
+  sqlite.exec(readFileSync("src-tauri/migrations/0004_shared_library.sql", "utf8"));
 
   sqlite.prepare(`
     INSERT INTO courses (id, title, created_at)
