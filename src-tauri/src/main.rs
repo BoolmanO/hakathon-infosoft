@@ -2,6 +2,7 @@
 
 mod learning;
 mod llm;
+mod ocr;
 mod rag;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -40,6 +41,7 @@ fn main() {
     ];
 
     tauri::Builder::default()
+        .manage(ocr::OcrSessions::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::default()
@@ -56,6 +58,10 @@ fn main() {
             learning::exam::load_exam_variant,
             learning::exam::save_exam_variant,
             llm::llm_chat,
+            ocr::pdf_ocr_destination,
+            ocr::authorize_pdf_ocr,
+            ocr::recognize_pdf_page,
+            ocr::finish_pdf_ocr,
             rag::replace_rag_document,
             rag::attach_library_books
         ])

@@ -6,12 +6,35 @@ import { importDocument, type AtomicDocumentStore, type PreparedDocument } from 
 import { createLessonSourceProvider } from "../services/rag/lessonSources";
 import { parseFile } from "../services/rag/parser";
 import { collectPlanningSources, type PlanningSource } from "../services/rag/planningSources";
-import type { ParsedChunk } from "../services/rag/parser";
+import type { ParsedChunk, RequestPdfOcr } from "../services/rag/parser";
 import type { ImportProgress } from "../services/rag/progress";
 
 const database = () => Database.get("sqlite:kerno.db");
 const pendingImports = new Map<string, Promise<void>>();
 const libraryId = "kerno-library";
+
+type OcrDestination = { baseUrl: string; model: string };
+
+export type ConfirmPdfOcr = (request: OcrDestination & {
+  filename: string;
+  pageCount: number;
+}) => boolean | Promise<boolean>;
+
+/** Фронтенд показывает вопрос о передаче страниц провайдеру и возвращает решение пользователя. */
+function pdfOcrRequest(confirm?: ConfirmPdfOcr): RequestPdfOcr | undefined {
+  if (!confirm) return undefined;
+  return async (filename, pageCount) => {
+    const destination = await invoke<OcrDestination>("pdf_ocr_destination");
+    if (await confirm({ ...destination, filename, pageCount }) !== true) return null;
+
+    const sessionId = crypto.randomUUID();
+    await invoke<void>("authorize_pdf_ocr", { confirmedDestination: destination, pageCount, sessionId });
+    return {
+      recognizePage: (pageNumber, image) => invoke<string>("recognize_pdf_page", { sessionId, pageNumber, image }),
+      close: () => invoke<void>("finish_pdf_ocr", { sessionId }),
+    };
+  };
+}
 
 async function configurePdfWorker(filename: string) {
   if (filename.toLowerCase().endsWith(".pdf")) {
@@ -60,8 +83,9 @@ export async function listLibraryBooks(): Promise<KnowledgeDocument[]> {
 export function importLibraryFiles(
   files: File[],
   onProgress: (progress: ImportProgress, file: File, index: number) => void = () => {},
+  confirmOcr?: ConfirmPdfOcr,
 ): Promise<void> {
-  return importKnowledgeFiles(libraryId, files, onProgress);
+  return importKnowledgeFiles(libraryId, files, onProgress, confirmOcr);
 }
 
 export async function attachLibraryBooks(courseId: string, documentIds: readonly string[]): Promise<void> {
@@ -102,13 +126,18 @@ export async function importKnowledgeFiles(
   courseId: string,
   files: File[],
   onProgress: (progress: ImportProgress, file: File, index: number) => void,
+  confirmOcr?: ConfirmPdfOcr,
 ) {
   if (pendingImports.has(courseId)) throw new Error("В этом курсе уже идёт импорт файлов.");
   const pending = (async () => {
     for (const [index, file] of files.entries()) {
       await configurePdfWorker(file.name);
       const bytes = new Uint8Array(await file.arrayBuffer());
-      await importDocument(documentStore, courseId, file.name, bytes, (progress) => onProgress(progress, file, index));
+      await importDocument(
+        documentStore, courseId, file.name, bytes,
+        (progress) => onProgress(progress, file, index),
+        pdfOcrRequest(confirmOcr),
+      );
     }
   })();
   pendingImports.set(courseId, pending);
@@ -124,15 +153,16 @@ export async function importKnowledgeFiles(
 
 export type CourseBook = Pick<PreparedDocument, "filename" | "fileType" | "chunks">;
 
-export async function readCourseBook(file: File): Promise<CourseBook> {
+export async function readCourseBook(file: File, confirmOcr?: ConfirmPdfOcr): Promise<CourseBook> {
   try {
     await configurePdfWorker(file.name);
-    const chunks = await parseFile(file.name, new Uint8Array(await file.arrayBuffer()));
+    const chunks = await parseFile(file.name, new Uint8Array(await file.arrayBuffer()), undefined, pdfOcrRequest(confirmOcr));
     if (!chunks.length) throw new Error("В файле нет текста.");
     const fileType = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
     return { filename: file.name, fileType, chunks };
   } catch (error) {
-    throw new Error(`${file.name} — ${error instanceof Error ? error.message : "не удалось прочитать файл."}`);
+    const message = error instanceof Error ? error.message : error;
+    throw new Error(`${file.name} — ${typeof message === "string" ? message : "не удалось прочитать файл."}`);
   }
 }
 

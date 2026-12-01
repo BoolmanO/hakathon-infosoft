@@ -12,7 +12,7 @@ fn http_error(error: impl std::fmt::Display) -> String {
     "Не удалось связаться с провайдером ИИ.".into()
 }
 
-async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
+pub(super) async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
     let connections = databases.0.read().await;
     let Some(DbPool::Sqlite(pool)) = connections.get(DATABASE) else {
         return Err("Хранилище Kerno недоступно.".into());
@@ -20,7 +20,7 @@ async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
     Ok(pool.clone())
 }
 
-async fn settings(pool: &SqlitePool, fast: bool) -> Result<(String, String, String), String> {
+pub(super) async fn settings(pool: &SqlitePool, fast: bool) -> Result<(String, String, String), String> {
     let rows = sqlx::query_as::<_, (String, String)>(
         "SELECT key, value FROM settings WHERE key IN ('base_url', 'model', 'model_fast', 'api_key')",
     )
@@ -150,7 +150,7 @@ pub async fn llm_chat(
 
 /// Адреса для запроса: указанный в настройках и запасной без сегмента `/api`.
 /// Некоторые провайдеры публикуют API по `/v1`, хотя в настройках пишут `/api/v1`.
-fn endpoints(base_url: &str) -> Vec<String> {
+pub(super) fn endpoints(base_url: &str) -> Vec<String> {
     let trimmed = base_url.trim().trim_end_matches('/');
     let mut list = vec![format!("{trimmed}/chat/completions")];
     if let Some(stripped) = trimmed.strip_suffix("/api/v1") {

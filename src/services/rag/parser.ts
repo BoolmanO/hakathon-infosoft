@@ -6,16 +6,24 @@ export interface ParsedChunk {
   page_number: number | null;
 }
 
+export interface PdfOcrSession {
+  recognizePage(pageNumber: number, image: string): Promise<string>;
+  close(): Promise<void>;
+}
+
+export type RequestPdfOcr = (filename: string, pageCount: number) => Promise<PdfOcrSession | null>;
+
 export async function parseFile(
   filename: string,
   bytes: Uint8Array,
-  onProgress?: OnImportProgress
+  onProgress?: OnImportProgress,
+  requestOcr?: RequestPdfOcr,
 ): Promise<ParsedChunk[]> {
   const lowerFilename = filename.toLowerCase();
 
   if (lowerFilename.endsWith(".pdf")) {
     const { parsePdf } = await import("./pdfParser");
-    return parsePdf(bytes, onProgress);
+    return parsePdf(bytes, onProgress, requestOcr && ((pageCount) => requestOcr(filename, pageCount)));
   }
 
   if (
