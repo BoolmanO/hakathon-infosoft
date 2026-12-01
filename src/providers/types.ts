@@ -114,6 +114,10 @@ export type ReviewSchedule = {
   reps: number;
   lapses: number;
   state: 0 | 1 | 2 | 3;
+  /** Ступень интервалов: индекс в LEVEL_INTERVALS (1 день → 4 дня → 12 дней …). */
+  level: number;
+  /** Сколько оценок «Легко» подряд набрано на текущей ступени. */
+  easyStreak: number;
 };
 
 export type Flashcard = {

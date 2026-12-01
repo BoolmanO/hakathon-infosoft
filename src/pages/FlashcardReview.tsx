@@ -2,6 +2,7 @@ import { useEffect, useRef, useMemo, useState, type ReactElement } from "react";
 import { ManualCardForm } from "@/components/ManualCardForm";
 import { Markdown } from "@/components/Markdown";
 import { useLearning } from "@/providers/learning";
+import { LEVEL_INTERVALS, EASY_STREAK_TO_LEVEL_UP, clampLevel, clampStreak } from "@/providers/mock/scheduler";
 import type { CardSource, Flashcard, LessonTopic, ReviewRating } from "@/providers/types";
 
 const ratings = { 1: "Снова", 2: "Трудно", 3: "Хорошо", 4: "Легко" } as const;
@@ -19,6 +20,19 @@ function formatInterval(dueAt: string, now: Date) {
   return minutes < 60 ? `${minutes} мин`
     : minutes < 1440 ? `${Math.round(minutes / 60)} ч`
     : `${Math.round(minutes / 1440)} дн.`;
+}
+
+/** Интервал ступени по-русски: 1 день, 4 дня, 4 месяца, 1 год. */
+function formatLevelInterval(level: number) {
+  const days = LEVEL_INTERVALS[Math.min(Math.max(level, 0), LEVEL_INTERVALS.length - 1)];
+  if (days >= 365 && days % 365 === 0) {
+    const years = days / 365;
+    return years === 1 ? "1 год" : years < 5 ? `${years} года` : `${years} лет`;
+  }
+  if (days >= 30) return days < 60 ? "1 месяц" : `${Math.round(days / 30)} мес.`;
+  if (days === 1) return "1 день";
+  if (days < 5) return `${days} дня`;
+  return `${days} дней`;
 }
 
 const faceClassName = "panel col-start-1 row-start-1 flex min-h-52 flex-col px-5 py-4 backface-hidden sm:px-6 sm:py-4";
@@ -41,6 +55,10 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
   const revealed = card !== undefined && card.id === revealedId;
   const now = useMemo(() => new Date(), [reviewed, revealed, card?.id]);
   const intervals = revealed ? learning.previewReview(card.id, now) : [];
+
+  // В старом хранилище карточки могут лежать без полей лестницы — считаем их началом.
+  const cardLevel = clampLevel(card?.schedule.level);
+  const cardStreak = clampStreak(card?.schedule.easyStreak);
 
   // Карточка помечается модулем, чтобы было видно, откуда она пришла.
   const moduleTitle = useMemo(() => {
@@ -144,6 +162,22 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                       </span>
                     )}
                   </p>
+                  {/* Лестница интервалов: 3 «Легко» подряд поднимают карточку на ступень выше. */}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                    <span className="tabular-nums">
+                      Ступень {cardLevel + 1} из {LEVEL_INTERVALS.length}
+                      {" · "}
+                      {formatLevelInterval(cardLevel)}
+                    </span>
+                    <span className="flex items-center gap-1" aria-label={`Серия «Легко»: ${cardStreak} из ${EASY_STREAK_TO_LEVEL_UP}`}>
+                      {Array.from({ length: EASY_STREAK_TO_LEVEL_UP }, (_, index) => (
+                        <span
+                          key={index}
+                          className={`size-1.5 rounded-full ${index < cardStreak ? "bg-review" : "bg-line"}`}
+                        />
+                      ))}
+                    </span>
+                  </div>
                   <div className="mt-3 font-semibold"><Markdown links={false}>{card.frontMd}</Markdown></div>
                   <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>
