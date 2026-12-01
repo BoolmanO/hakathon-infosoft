@@ -1,0 +1,154 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import Database from "@tauri-apps/plugin-sql";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { chat } from "./llm";
+import { importDocument, type AtomicDocumentStore, type PreparedDocument } from "../services/rag/importDocuments";
+import { createLessonSourceProvider } from "../services/rag/lessonSources";
+import { parseFile } from "../services/rag/parser";
+import { collectPlanningSources, type PlanningSource } from "../services/rag/planningSources";
+import type { ParsedChunk } from "../services/rag/parser";
+import type { ImportProgress } from "../services/rag/progress";
+
+const database = () => Database.get("sqlite:kerno.db");
+const pendingImports = new Map<string, Promise<void>>();
+const libraryId = "kerno-library";
+
+async function configurePdfWorker(filename: string) {
+  if (filename.toLowerCase().endsWith(".pdf")) {
+    const { setPdfWorkerSource } = await import("../services/rag/pdfParser");
+    setPdfWorkerSource(workerUrl);
+  }
+}
+
+const documentStore: AtomicDocumentStore = {
+  async replaceDocument(document, notify) {
+    const onProgress = new Channel<ImportProgress>();
+    onProgress.onmessage = notify;
+    try {
+      await invoke("replace_rag_document", { document, onProgress });
+    } finally {
+      onProgress.onmessage = () => {};
+    }
+  },
+};
+
+export interface KnowledgeDocument {
+  id: string;
+  filename: string;
+  total_chunks: number;
+}
+
+export async function listDocuments(courseId: string): Promise<KnowledgeDocument[]> {
+  // При переходе между экранами дождаться импорта, начатого в другом представлении.
+  await pendingImports.get(courseId)?.catch(() => undefined);
+  return database().select(
+    `SELECT d.id, d.filename, d.total_chunks FROM documents AS d
+     JOIN course_documents AS cd ON cd.document_id = d.id
+     WHERE cd.course_id = ? ORDER BY d.created_at, d.id`,
+    [courseId],
+  );
+}
+
+export async function listLibraryBooks(): Promise<KnowledgeDocument[]> {
+  await pendingImports.get(libraryId)?.catch(() => undefined);
+  return database().select(
+    "SELECT id, filename, total_chunks FROM documents WHERE course_id = ? ORDER BY filename, id",
+    [libraryId],
+  );
+}
+
+export function importLibraryFiles(
+  files: File[],
+  onProgress: (progress: ImportProgress, file: File, index: number) => void = () => {},
+): Promise<void> {
+  return importKnowledgeFiles(libraryId, files, onProgress);
+}
+
+export async function attachLibraryBooks(courseId: string, documentIds: readonly string[]): Promise<void> {
+  try {
+    await invoke("attach_library_books", { courseId, documentIds });
+  } catch (error) {
+    throw new Error(typeof error === "string" ? error : "Не удалось подключить учебники к курсу.");
+  }
+}
+
+export async function loadLibraryPlanningSources(documentIds: readonly string[]): Promise<PlanningSource[]> {
+  const books = [];
+  for (const id of new Set(documentIds)) {
+    const [book] = await database().select<{ filename: string }[]>(
+      "SELECT filename FROM documents WHERE id = ? AND course_id = ?",
+      [id, libraryId],
+    );
+    if (!book) throw new Error("Выбранный учебник не найден в библиотеке.");
+    const chunks = await database().select<ParsedChunk[]>(
+      `WITH positions AS (
+         SELECT id, row_number() OVER (ORDER BY id) AS position, count(*) OVER () AS total
+         FROM document_chunks WHERE document_id = ?
+       )
+       SELECT c.content, c.page_number
+       FROM positions AS p JOIN document_chunks AS c ON c.id = p.id
+       WHERE p.total <= 8 OR p.position <= 2
+          OR (p.position - 2) * 6 / (p.total - 2) > (p.position - 3) * 6 / (p.total - 2)
+       ORDER BY p.position`,
+      [id],
+    );
+    if (!chunks.length) throw new Error(`В учебнике «${book.filename}» нет сохранённого текста.`);
+    books.push({ filename: book.filename, chunks });
+  }
+  return collectPlanningSources(books);
+}
+
+export async function importKnowledgeFiles(
+  courseId: string,
+  files: File[],
+  onProgress: (progress: ImportProgress, file: File, index: number) => void,
+) {
+  if (pendingImports.has(courseId)) throw new Error("В этом курсе уже идёт импорт файлов.");
+  const pending = (async () => {
+    for (const [index, file] of files.entries()) {
+      await configurePdfWorker(file.name);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      await importDocument(documentStore, courseId, file.name, bytes, (progress) => onProgress(progress, file, index));
+    }
+  })();
+  pendingImports.set(courseId, pending);
+  try {
+    await pending;
+  } catch (error) {
+    if (typeof error === "string") throw new Error(error);
+    throw error;
+  } finally {
+    pendingImports.delete(courseId);
+  }
+}
+
+export type CourseBook = Pick<PreparedDocument, "filename" | "fileType" | "chunks">;
+
+export async function readCourseBook(file: File): Promise<CourseBook> {
+  try {
+    await configurePdfWorker(file.name);
+    const chunks = await parseFile(file.name, new Uint8Array(await file.arrayBuffer()));
+    if (!chunks.length) throw new Error("В файле нет текста.");
+    const fileType = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
+    return { filename: file.name, fileType, chunks };
+  } catch (error) {
+    throw new Error(`${file.name} — ${error instanceof Error ? error.message : "не удалось прочитать файл."}`);
+  }
+}
+
+export async function saveCourseBooks(courseId: string, books: readonly CourseBook[]) {
+  for (const book of books) {
+    try {
+      await documentStore.replaceDocument({
+        ...book, courseId, documentId: crypto.randomUUID(), createdAt: new Date().toISOString(),
+      }, () => {});
+    } catch (error) {
+      throw new Error(`${book.filename} — ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
+export const getLessonSources = createLessonSourceProvider(
+  { select: (query, values) => database().select(query, values) },
+  (messages) => chat(messages, "fast"),
+);

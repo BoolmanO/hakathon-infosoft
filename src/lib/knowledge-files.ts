@@ -30,15 +30,17 @@ export async function listKnowledgeFiles() {
   }
 }
 
-export async function saveKnowledgeFiles(files: File[]) {
+export async function loadKnowledgeFile(id: number): Promise<File> {
   const database = await openDatabase();
   try {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction("files", "readwrite");
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-      const store = transaction.objectStore("files");
-      for (const file of files) store.add({ file });
+    return await new Promise<File>((resolve, reject) => {
+      const request = database.transaction("files").objectStore("files").get(id);
+      request.onsuccess = () => {
+        const record: StoredFile | undefined = request.result;
+        if (record) resolve(record.file);
+        else reject(new Error("Ранее добавленный файл не найден."));
+      };
+      request.onerror = () => reject(request.error);
     });
   } finally {
     database.close();

@@ -2,6 +2,7 @@
 
 mod learning;
 mod llm;
+mod rag;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -30,6 +31,12 @@ fn main() {
             sql: include_str!("../migrations/0003_lesson_material.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 4,
+            description: "share library books across courses",
+            sql: include_str!("../migrations/0004_shared_library.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -48,7 +55,9 @@ fn main() {
             learning::material::delete_planned_course,
             learning::exam::load_exam_variant,
             learning::exam::save_exam_variant,
-            llm::llm_chat
+            llm::llm_chat,
+            rag::replace_rag_document,
+            rag::attach_library_books
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Kerno");

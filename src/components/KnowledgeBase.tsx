@@ -2,20 +2,34 @@ import FileText from "lucide-react/icons/file-text";
 import FolderOpen from "lucide-react/icons/folder-open";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { listKnowledgeFiles, saveKnowledgeFiles, type KnowledgeFile } from "@/lib/knowledge-files";
+import { Progress } from "@/components/ui/progress";
+import { isTauri } from "@tauri-apps/api/core";
+import { importKnowledgeFiles, listDocuments, type KnowledgeDocument } from "@/lib/rag-runtime";
+import { listKnowledgeFiles, loadKnowledgeFile, type KnowledgeFile } from "@/lib/knowledge-files";
 
-export function KnowledgeBase({ compact = false }: { compact?: boolean }) {
+export function KnowledgeBase({ courseId, compact = false }: { courseId: string; compact?: boolean }) {
   const titleId = useId();
+  const statusId = useId();
   const input = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
-  const [files, setFiles] = useState<KnowledgeFile[]>([]);
+  const active = useRef(true);
+  const [files, setFiles] = useState<KnowledgeDocument[]>([]);
+  const [legacyFiles, setLegacyFiles] = useState<KnowledgeFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState("");
+  const [progressValue, setProgressValue] = useState<number>();
+  const desktop = isTauri();
 
   useEffect(() => {
     let mounted = true;
-    listKnowledgeFiles()
+    active.current = true;
+    if (!desktop) {
+      setLoading(false);
+      setStatus("Импорт учебников доступен в приложении Kerno.");
+      return;
+    }
+    listDocuments(courseId)
       .then((files) => {
         if (mounted) setFiles(files);
       })
@@ -25,30 +39,59 @@ export function KnowledgeBase({ compact = false }: { compact?: boolean }) {
       .finally(() => {
         if (mounted) setLoading(false);
       });
-    return () => { mounted = false; };
-  }, []);
+    if (!compact) {
+      void listKnowledgeFiles().then((files) => {
+        if (mounted) setLegacyFiles(files);
+      }).catch(() => {
+        if (mounted) setStatus("Не удалось прочитать ранее добавленные файлы.");
+      });
+    }
+    return () => { mounted = false; active.current = false; };
+  }, [compact, courseId, desktop]);
 
   async function importFiles(selection: File[]) {
-    if (selection.length === 0 || saving.current) return;
+    if (!desktop || selection.length === 0 || saving.current) return;
     saving.current = true;
     setLoading(true);
     setStatus("");
     try {
-      await saveKnowledgeFiles(selection);
-      setFiles(await listKnowledgeFiles());
-      setStatus(`Добавлено файлов: ${selection.length}`);
-    } catch {
-      setStatus("Не удалось добавить файлы.");
+      await importKnowledgeFiles(courseId, selection, (progress, file, index) => {
+        if (!active.current) return;
+        const stage = progress.stage === "parsing" ? "Чтение" : progress.stage === "saving" ? "Сохранение" : "Готово";
+        setStatus(`${index + 1}/${selection.length} · ${file.name} · ${stage} ${progress.completed}/${progress.total}`);
+        setProgressValue(100 * progress.completed / progress.total);
+      });
+      if (active.current) setStatus(`Добавлено файлов: ${selection.length}.`);
+    } catch (error) {
+      if (active.current) setStatus(error instanceof Error ? error.message : "Не удалось добавить файлы.");
     } finally {
+      try {
+        const documents = await listDocuments(courseId);
+        if (active.current) setFiles(documents);
+      } catch {
+        if (active.current) setStatus((message) => `${message} Не удалось обновить список файлов.`.trim());
+      }
       saving.current = false;
-      setLoading(false);
+      if (active.current) {
+        setProgressValue(undefined);
+        setLoading(false);
+      }
+    }
+  }
+
+  async function importLegacyFile(id: number) {
+    try {
+      const file = await loadKnowledgeFile(id);
+      if (active.current) await importFiles([file]);
+    } catch (error) {
+      if (active.current) setStatus(error instanceof Error ? error.message : "Не удалось прочитать файл.");
     }
   }
 
   return (
     <section aria-labelledby={titleId} className="min-w-0">
       <h2 id={titleId} className={compact ? "mb-1.5 text-xs font-semibold text-library" : "sr-only"}>
-        База знаний
+        {compact ? <a href="#/knowledge" className="hover:underline focus-visible:underline">База знаний</a> : "База знаний"}
       </h2>
 
       <div
@@ -56,8 +99,8 @@ export function KnowledgeBase({ compact = false }: { compact?: boolean }) {
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes("Files")) return;
           event.preventDefault();
-          event.dataTransfer.dropEffect = loading ? "none" : "copy";
-          setDragging(!loading);
+          event.dataTransfer.dropEffect = loading || !desktop ? "none" : "copy";
+          setDragging(!loading && desktop);
         }}
         onDragLeave={(event) => {
           if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
@@ -75,6 +118,7 @@ export function KnowledgeBase({ compact = false }: { compact?: boolean }) {
           ref={input}
           type="file"
           multiple
+          accept=".pdf,.txt,.md"
           hidden
           onChange={(event) => {
             const selection = Array.from(event.currentTarget.files ?? []);
@@ -82,7 +126,7 @@ export function KnowledgeBase({ compact = false }: { compact?: boolean }) {
             void importFiles(selection);
           }}
         />
-        <Button variant="outline" className="min-h-7 border-library-line px-2 py-1 text-xs text-library hover:bg-library-soft" type="button" disabled={loading} onClick={() => input.current?.click()}>
+        <Button variant="outline" className="min-h-7 border-library-line px-2 py-1 text-xs text-library hover:bg-library-soft" type="button" disabled={loading || !desktop} onClick={() => input.current?.click()}>
           <FolderOpen aria-hidden="true" />
           <span>Выбрать файлы</span>
         </Button>
@@ -93,14 +137,31 @@ export function KnowledgeBase({ compact = false }: { compact?: boolean }) {
           {files.map((file) => (
             <li key={file.id} className="flex items-center gap-2 py-1 text-xs">
               <FileText aria-hidden="true" className="size-4 shrink-0 text-library" />
-              <span className="min-w-0 break-all">{file.name}</span>
+              <span className="min-w-0 break-all">{file.filename} <span className="text-muted">({file.total_chunks} фрагм.)</span></span>
             </li>
           ))}
         </ul>
       )}
-      <p role="status" className="text-xs text-muted [&:not(:empty)]:mt-2">
-        {loading ? "Загрузка…" : status || (files.length === 0 ? "Файлов пока нет" : "")}
+      <p id={statusId} role="status" className="wrap-anywhere text-xs text-muted [&:not(:empty)]:mt-2">
+        {status || (loading ? "Загрузка…" : files.length === 0 ? "Файлов пока нет" : "")}
       </p>
+      {progressValue !== undefined && <Progress value={progressValue} aria-labelledby={statusId} className="mt-1" />}
+      {!compact && legacyFiles.length > 0 && (
+        <div className="mt-4 border-t border-line pt-3">
+          <h3 className="text-sm font-semibold">Ранее добавленные файлы</h3>
+          <ul className="mt-2 divide-y divide-line">
+            {legacyFiles.map((file) => (
+              <li key={file.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs">
+                <span className="min-w-0 wrap-anywhere">{file.name}</span>
+                <Button type="button" variant="outline" disabled={loading}
+                  aria-label={`Добавить ${file.name} в этот курс`} onClick={() => void importLegacyFile(file.id)}>
+                  Добавить в курс
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

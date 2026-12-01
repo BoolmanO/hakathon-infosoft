@@ -20,9 +20,9 @@ async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
     Ok(pool.clone())
 }
 
-async fn settings(pool: &SqlitePool) -> Result<(String, String, String), String> {
+async fn settings(pool: &SqlitePool, fast: bool) -> Result<(String, String, String), String> {
     let rows = sqlx::query_as::<_, (String, String)>(
-        "SELECT key, value FROM settings WHERE key IN ('base_url', 'model', 'api_key')",
+        "SELECT key, value FROM settings WHERE key IN ('base_url', 'model', 'model_fast', 'api_key')",
     )
     .fetch_all(pool)
     .await
@@ -30,16 +30,21 @@ async fn settings(pool: &SqlitePool) -> Result<(String, String, String), String>
 
     let mut base_url = String::new();
     let mut model = String::new();
+    let mut fast_model = String::new();
     let mut token = String::new();
     for (key, value) in rows {
         match key.as_str() {
             "base_url" => base_url = value,
             "model" => model = value,
+            "model_fast" => fast_model = value,
             "api_key" => token = value,
             _ => {}
         }
     }
 
+    if fast && !fast_model.trim().is_empty() {
+        model = fast_model;
+    }
     if base_url.is_empty() {
         return Err("Сначала укажи адрес API в настройках.".into());
     }
@@ -66,9 +71,10 @@ pub struct ChatReply {
 pub async fn llm_chat(
     databases: State<'_, DbInstances>,
     messages: Vec<ChatMessage>,
+    model_kind: Option<String>,
 ) -> Result<ChatReply, String> {
     let pool = pool(&databases).await?;
-    let (base_url, model, token) = settings(&pool).await?;
+    let (base_url, model, token) = settings(&pool, model_kind.as_deref() == Some("fast")).await?;
 
     let body = json!({
         "model": model,
