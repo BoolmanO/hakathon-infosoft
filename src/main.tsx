@@ -228,7 +228,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
             <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-review" />
             <span aria-hidden="true" className="text-xs font-semibold text-review tabular-nums sm:hidden">{dueCards}</span>
             <span className="hidden leading-tight sm:block">
-              <span className="block text-xs">Сегодня</span>
+              <span className="block text-xs">Ждут повтора</span>
               <span className="block text-xs font-semibold text-review tabular-nums">{today}</span>
             </span>
           </a>
