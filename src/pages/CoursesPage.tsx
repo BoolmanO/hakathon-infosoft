@@ -9,6 +9,7 @@ import {
 } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
+import { CoursePlanning, type CoursePlanningPhase } from "@/components/CoursePlanning";
 import { cn } from "@/lib/utils";
 import { loadLlmSettings, normalizeLlmBaseUrl } from "@/lib/llm-settings";
 import { clarifyCourse, planCourse, type CourseQuestion } from "@/lib/llm";
@@ -58,7 +59,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   const [description, setDescription] = useState("");
   const [library, setLibrary] = useState<KnowledgeDocument[]>([]);
   const [pickedBooks, setPickedBooks] = useState<string[]>([]);
-  const [planningStatus, setPlanningStatus] = useState("");
+  const [planningPhase, setPlanningPhase] = useState<CoursePlanningPhase>("planning");
   const [titleError, setTitleError] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);
   const libraryTrigger = useRef<HTMLButtonElement | null>(null);
@@ -75,9 +76,10 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   const busy = asking || step === "planning";
 
   useEffect(() => {
+    if (asking) return;
     if (step === "input") titleRef.current?.focus();
     if (step === "clarify") firstAnswerRef.current?.focus();
-  }, [step]);
+  }, [asking, step]);
 
   // Список всех имеющихся лекций: общая библиотека и файлы, загруженные в курсы.
   // Перечитываем при открытии формы и при возврате к шагу ввода, чтобы только что
@@ -136,15 +138,16 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
 
   async function createWithPlan(asked: CourseQuestion[]) {
     setError("");
-    setPlanningStatus("ИИ подбирает модули и темы уроков.");
+    setPlanningPhase(pickedBooks.length ? "sources" : "planning");
     setStep("planning");
     try {
       const courseTitle = title.trim() || "Курс по базе знаний";
       const courseDescription = description.trim() || "Составь учебный курс на основе выбранных учебников.";
       const answered = asked.map(({ id, text }) => ({ question: text, answer: answers[id] ?? "" }));
       const sources = pickedBooks.length ? await loadLibraryPlanningSources(pickedBooks) : [];
-      setPlanningStatus("ИИ подбирает модули и темы уроков.");
+      setPlanningPhase("planning");
       const plan = await planCourse(courseTitle, courseDescription, answered, sources);
+      setPlanningPhase("saving");
       const created = await addCourse(
         title.trim() || plan.title,
         description.trim() || plan.summary,
@@ -152,8 +155,9 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         async (course) => {
           await openPlannedLearning(course, plan);
           if (pickedBooks.length) {
-            setPlanningStatus("Подключаем учебники к курсу.");
+            setPlanningPhase("attaching");
             await attachLibraryBooks(course.id, pickedBooks);
+            setPlanningPhase("saving");
           }
         },
       );
@@ -297,13 +301,8 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         />
       )}
 
-      {step === "planning" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center shade p-(--space-12)">
-          <div role="status" className="panel floating-surface w-full max-w-sm space-y-(--space-6) text-center">
-            <p className="text-base font-semibold">Собираем курс…</p>
-            <p className="text-sm text-muted">{planningStatus}</p>
-          </div>
-        </div>
+      {busy && (
+        <CoursePlanning phase={asking ? "clarifying" : planningPhase} subject={title.trim()} hasSources={pickedBooks.length > 0} />
       )}
     </>
   );

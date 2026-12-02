@@ -1,0 +1,233 @@
+.course-planning {
+  max-block-size: calc(100dvh - 2 * var(--space-12));
+  border-color: var(--color-primary-line);
+}
+
+.course-planning-illustration {
+  --tile: clamp(2.35rem, 12vw, 3.35rem);
+  --course-cycle: 4.8s;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  block-size: clamp(6.25rem, 32dvh, 11rem);
+  margin-block: var(--space-12);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-8);
+  background:
+    radial-gradient(ellipse at center, var(--color-primary-soft), transparent 68%),
+    radial-gradient(circle, var(--color-line) 0.65px, transparent 1px) var(--color-rail) 4px 4px / 11px 11px;
+}
+
+.course-planning-line {
+  position: absolute;
+  block-size: 1px;
+  background: var(--color-primary-line);
+}
+
+.course-planning-line > span {
+  position: absolute;
+  inset-block-start: -2px;
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-shadow: 0 0 8px currentColor;
+  color: var(--color-primary);
+  opacity: 0;
+}
+
+.course-planning-intake {
+  inset-block-start: 50%;
+  inset-inline: 25% 51%;
+  background: var(--color-secondary-line);
+}
+
+.course-planning-intake > span {
+  color: var(--color-secondary);
+  background: currentColor;
+}
+
+.course-planning-trunk {
+  inset-block-start: 50%;
+  inset-inline: 49% 35%;
+}
+
+.course-planning-branches {
+  inset-block: 22% 22%;
+  inset-inline-start: 65%;
+  inline-size: 1px;
+  block-size: auto;
+}
+
+.course-planning-source,
+.course-planning-core {
+  position: absolute;
+  inset-block-start: 50%;
+  display: grid;
+  place-items: center;
+  inline-size: var(--tile);
+  block-size: var(--tile);
+  translate: -50% -50%;
+}
+
+.course-planning-source {
+  inset-inline-start: 19%;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border: 1px solid var(--color-secondary-line);
+  border-radius: var(--radius-8);
+  background: var(--color-secondary-soft);
+  color: var(--color-secondary);
+  box-shadow: 3px 4px 0 -1px var(--color-surface), 3px 4px var(--color-secondary-line);
+}
+
+.course-planning-source svg { inline-size: 1rem; block-size: 1rem; }
+
+.course-planning-core {
+  inset-inline-start: 49%;
+  inline-size: calc(var(--tile) * 0.9);
+  block-size: calc(var(--tile) * 0.9);
+  border: 1px solid var(--color-primary-line);
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  box-shadow: 0 0 0 4px var(--color-rail);
+}
+
+.course-planning-core::before {
+  position: absolute;
+  inset: -5px;
+  border: 1px solid var(--color-primary-line);
+  border-radius: 50%;
+  content: "";
+}
+
+.course-planning-core::after {
+  position: absolute;
+  inset: -5px;
+  border: 1px solid transparent;
+  border-block-start-color: currentColor;
+  border-inline-end-color: currentColor;
+  border-radius: 50%;
+  content: "";
+}
+
+.course-planning-core svg { inline-size: 53%; block-size: 53%; }
+
+.course-planning-branch {
+  --branch-delay: 0s;
+  --branch-ink: var(--color-primary);
+  --branch-line: var(--color-primary-line);
+  position: absolute;
+  inset-inline: 65% 6%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  block-size: min(23%, 2.45rem);
+  translate: 0 -50%;
+}
+
+.course-planning-branch[data-branch="0"] { inset-block-start: 22%; }
+
+.course-planning-branch[data-branch="1"] {
+  --branch-delay: 0.15s;
+  --branch-ink: var(--color-quaternary);
+  --branch-line: var(--color-quaternary-line);
+  inset-block-start: 50%;
+}
+
+.course-planning-branch[data-branch="2"] {
+  --branch-delay: 0.3s;
+  --branch-ink: var(--color-tertiary);
+  --branch-line: var(--color-tertiary-line);
+  inset-block-start: 78%;
+}
+
+.course-planning-branch .course-planning-line {
+  inset-block-start: 50%;
+  inset-inline: 0 35%;
+  background: var(--branch-line);
+}
+
+.course-planning-branch .course-planning-line > span {
+  color: var(--branch-ink);
+  background: currentColor;
+}
+
+.course-planning-module {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 67%;
+  block-size: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--branch-line);
+  border-radius: var(--radius-4);
+  background: var(--color-surface);
+  color: var(--branch-ink);
+}
+
+.course-planning-module svg { flex: 0 0 auto; inline-size: 0.72rem; block-size: 0.72rem; }
+
+.course-planning-strokes {
+  display: grid;
+  gap: var(--space-3);
+  flex: 1;
+  inline-size: 100%;
+}
+
+.course-planning-strokes span {
+  block-size: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.course-planning-strokes span:nth-child(2) { inline-size: 60%; opacity: 0.3; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .course-planning-intake > span {
+    animation: course-planning-signal var(--course-cycle) ease-in-out infinite;
+  }
+
+  .course-planning-core::before {
+    animation: course-planning-core var(--course-cycle) ease-out infinite;
+  }
+
+  .course-planning-core::after {
+    animation: course-planning-orbit var(--course-cycle) linear infinite;
+  }
+
+  .course-planning-branch .course-planning-line > span {
+    animation: course-planning-signal var(--course-cycle) ease-in-out calc(1.05s + var(--branch-delay)) infinite;
+  }
+
+  .course-planning-module {
+    animation: course-planning-assemble var(--course-cycle) var(--ease-settle) calc(1.6s + var(--branch-delay)) infinite backwards;
+  }
+
+  @keyframes course-planning-signal {
+    0% { inset-inline-start: 0; opacity: 0; }
+    5% { opacity: 1; }
+    15% { inset-inline-start: calc(100% - 4px); opacity: 1; }
+    19%, 100% { inset-inline-start: calc(100% - 4px); opacity: 0; }
+  }
+
+  @keyframes course-planning-core {
+    0%, 12%, 100% { scale: 1; opacity: 0.6; }
+    24%, 32% { scale: 1.22; opacity: 0.95; }
+    49% { scale: 1; opacity: 0.6; }
+  }
+
+  @keyframes course-planning-orbit {
+    0% { rotate: 0deg; opacity: 0.25; }
+    25%, 45% { opacity: 1; }
+    100% { rotate: 1turn; opacity: 0.25; }
+  }
+
+  @keyframes course-planning-assemble {
+    0%, 100% { translate: 8px 0; scale: 0.91; opacity: 0.42; }
+    16%, 64% { translate: 0 0; scale: 1; opacity: 1; }
+  }
+}
