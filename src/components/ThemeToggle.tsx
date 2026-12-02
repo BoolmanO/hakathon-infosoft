@@ -26,7 +26,16 @@ function prefersDark() {
   return systemScheme.matches;
 }
 
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle({
+  className,
+  compact = false,
+  iconClassName = "size-5",
+}: {
+  className?: string;
+  /** Свёрнутое меню: остаётся только значок, подпись уходит в скрытый текст. */
+  compact?: boolean;
+  iconClassName?: string;
+}) {
   const [theme, setTheme] = useState(readTheme);
   const systemIsDark = useSyncExternalStore(subscribeToSystemScheme, prefersDark);
   const isDark = theme === null ? systemIsDark : theme === "dark";
@@ -56,8 +65,8 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={`${label}. Переключить на ${nextThemeLabel}`}
       aria-pressed={undefined}
     >
-      <Icon aria-hidden="true" className="size-5" />
-      <span className="sr-only sm:not-sr-only">{label}</span>
+      <Icon aria-hidden="true" className={iconClassName} />
+      <span className={compact ? "sr-only" : "sr-only sm:not-sr-only"}>{label}</span>
     </Toggle>
   );
 }
