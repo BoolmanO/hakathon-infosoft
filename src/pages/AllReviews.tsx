@@ -27,12 +27,24 @@ const filters: { id: Filter; label: string }[] = [
   { id: "manual", label: "Мои" },
 ];
 
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Номер календарного дня по локальному времени. Считаем именно календарные сутки,
+ * а не разницу в миллисекундах: иначе срок через 12 часов даёт 0 суток и уезжает
+ * в «Завтра», а переход на летнее время сдвигает границу дня.
+ */
+function localDayIndex(value: Date): number {
+  return Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()) / MS_PER_DAY;
+}
+
 function dueLabel(card: Flashcard, now: Date): string {
   const due = Date.parse(card.schedule.dueAt);
   if (!Number.isFinite(due)) return "Дата не указана";
-  const diffDays = Math.round((due - now.getTime()) / 86_400_000);
   if (due <= now.getTime()) return "Пора повторить";
-  if (diffDays <= 1) return "Завтра";
+  const diffDays = localDayIndex(new Date(due)) - localDayIndex(now);
+  if (diffDays <= 0) return "Сегодня";
+  if (diffDays === 1) return "Завтра";
   return `Через ${diffDays} дн.`;
 }
 
