@@ -164,6 +164,11 @@ mod tests {
                 .execute(&pool)
                 .await
                 .unwrap();
+            // Лестница повторения: без неё save_cards.sql не найдёт level и easy_streak.
+            sqlx::raw_sql(include_str!("../migrations/0005_card_ladder.sql"))
+                .execute(&pool)
+                .await
+                .unwrap();
             let course = json!({"id": "course", "title": "Курс"});
             let modules = json!([{
                 "id": "module", "order": 1, "title": "Модуль",
