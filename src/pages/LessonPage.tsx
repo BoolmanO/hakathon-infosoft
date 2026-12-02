@@ -7,6 +7,21 @@ import type { LessonView } from "@/providers/types";
 
 export function LessonPage({ lesson }: { lesson: LessonView }): ReactElement {
   const learning = useLearning();
+  if (lesson.status === "LOCKED") {
+    return (
+      <div className="space-y-4">
+        <div className="panel space-y-2">
+          <p className="text-xs font-medium text-lesson">{lesson.moduleTitle} · Урок {lesson.number}</p>
+          <h2 className="text-xl font-semibold tracking-tight">Эта ветка ещё закрыта</h2>
+          <p className="text-sm text-muted">
+            Сначала пройди карточки и контрольную предыдущих веток: дерево открывает следующий шаг
+            только после текущего.
+          </p>
+          <Button asChild variant="outline" className="mt-2"><a href="#/roadmap">Вернуться к древу курса</a></Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
       <article className="panel space-y-4" aria-labelledby="lesson-title">

@@ -38,16 +38,21 @@ export type CourseModule = {
 };
 
 export type CourseInfo = { id: string; title: string; description: string };
-export type LessonStatus = "AVAILABLE" | "COMPLETED" | "SKIPPED_BY_DIAGNOSTIC";
+export type LessonStatus = "LOCKED" | "AVAILABLE" | "COMPLETED" | "SKIPPED_BY_DIAGNOSTIC";
 export type ExamStatus = "LOCKED" | "AVAILABLE" | "FAILED" | "PASSED";
 
-export type RoadmapLesson = Pick<CourseLesson, "id" | "title" | "summary"> & { status: LessonStatus };
+export type RoadmapLesson = Pick<CourseLesson, "id" | "title" | "summary"> & {
+  status: LessonStatus;
+  /** Сколько заданий в мини-тесте урока — из них строятся ответвления древа. */
+  tasks: number;
+};
 export type RoadmapModule = Pick<CourseModule, "id" | "title" | "description"> & {
   order: number;
   lessons: RoadmapLesson[];
   completed: number;
   progress: number;
-  exam: { id: string; status: ExamStatus; passingPercent: number; bestScore: number | null };
+  locked: boolean;
+  exam: { id: string; status: ExamStatus; passingPercent: number; bestScore: number | null; tasks: number };
 };
 
 export type AssessmentKind = "quiz" | "exam" | "diagnostic";

@@ -61,6 +61,51 @@ function lessonStatus(state: LearningSnapshot, id: string): LessonStatus {
   return state.skipped.includes(id) ? "SKIPPED_BY_DIAGNOSTIC" : "AVAILABLE";
 }
 
+/** Урок закрыт собственным прохождением или пропуском по диагностике. */
+function isLessonDone(state: LearningSnapshot, id: string): boolean {
+  return state.completed.includes(id) || state.skipped.includes(id);
+}
+
+/** Глава пройдена: закрыты все ветки и сдана контрольная. */
+function moduleIsCleared(state: LearningSnapshot, module: CourseModule): boolean {
+  return module.lessons.every(({ id }) => isLessonDone(state, id))
+    && state.attempts.some((attempt) => attempt.assessmentId === module.exam.id && attempt.passed);
+}
+
+/** Глава открыта, когда пройдены уроки и контрольная всех предыдущих глав. */
+function moduleIsOpen(state: LearningSnapshot, index: number): boolean {
+  return programmingModules.slice(0, index).every((module) => moduleIsCleared(state, module));
+}
+
+/**
+ * Ветка открыта, когда открыта её глава и закрыты все предыдущие ветки этой главы.
+ * Так дерево растёт сверху вниз: следующая карточка не доступна, пока не сдана текущая.
+ */
+function lessonIsOpen(state: LearningSnapshot, module: CourseModule, index: number): boolean {
+  return moduleIsOpen(state, programmingModules.indexOf(module))
+    && module.lessons.slice(0, index).every(({ id }) => isLessonDone(state, id));
+}
+
+const statusCache = new WeakMap<LearningSnapshot, Map<string, LessonStatus>>();
+
+/** Все статусы уроков курса с учётом последовательной разблокировки веток. */
+function lessonStatusMap(state: LearningSnapshot): Map<string, LessonStatus> {
+  const cached = statusCache.get(state);
+  if (cached) return cached;
+
+  const statuses = new Map<string, LessonStatus>();
+  programmingModules.forEach((module) => {
+    module.lessons.forEach(({ id }, index) => {
+      if (state.completed.includes(id)) statuses.set(id, "COMPLETED");
+      else if (state.skipped.includes(id)) statuses.set(id, "SKIPPED_BY_DIAGNOSTIC");
+      else statuses.set(id, lessonIsOpen(state, module, index) ? "AVAILABLE" : "LOCKED");
+    });
+  });
+
+  statusCache.set(state, statuses);
+  return statuses;
+}
+
 function quizFor(lesson: CourseLesson): Assessment {
   return {
     id: `${lesson.id}:quiz`,
@@ -158,13 +203,15 @@ export function createMockLearningProvider({
   }
 
   function getRoadmap(): RoadmapModule[] {
+    const statuses = lessonStatusMap(state);
     return programmingModules.map((module, index) => {
-      const lessons = module.lessons.map(({ id, title, summary }) => ({
-        id, title, summary, status: lessonStatus(state, id),
+      const lessons = module.lessons.map(({ id, title, summary, quiz }) => ({
+        id, title, summary, status: statuses.get(id) ?? "LOCKED", tasks: quiz.length,
       }));
-      const completed = lessons.filter(({ status }) => status !== "AVAILABLE").length;
+      const completed = lessons.filter(({ status }) => status !== "AVAILABLE" && status !== "LOCKED").length;
       const attempts = getAttempts(module.exam.id);
       const passed = attempts.some((attempt) => attempt.passed);
+      const locked = !moduleIsOpen(state, index);
       const unlocked = completed === lessons.length;
 
       return {
@@ -174,12 +221,14 @@ export function createMockLearningProvider({
         order: index + 1,
         lessons,
         completed,
+        locked,
         progress: Math.round(completed * 100 / lessons.length),
         exam: {
           id: module.exam.id,
-          status: passed ? "PASSED" : !unlocked ? "LOCKED" : attempts.length ? "FAILED" : "AVAILABLE",
+          status: passed ? "PASSED" : locked || !unlocked ? "LOCKED" : attempts.length ? "FAILED" : "AVAILABLE",
           passingPercent: module.exam.passingPercent,
           bestScore: attempts.length ? Math.max(...attempts.map(({ percent }) => percent)) : null,
+          tasks: module.exam.questions.length,
         },
       };
     });
@@ -192,13 +241,17 @@ export function createMockLearningProvider({
       moduleId: module.id,
       moduleTitle: module.title,
       number,
-      status: lessonStatus(state, id),
+      status: lessonStatusMap(state).get(id) ?? "LOCKED",
       quiz: assessmentView(quizFor(lesson)),
     };
   }
 
   function getAttempts(assessmentId: string) {
     return state.attempts.filter((item) => item.assessmentId === assessmentId);
+  }
+
+  function moduleAttempts(module: CourseModule) {
+    return getAttempts(module.exam.id);
   }
 
   function submit(assessment: Assessment, answers: Answers, attemptId: string) {
@@ -253,7 +306,8 @@ export function createMockLearningProvider({
     getRoadmap,
     getLesson,
     getCurrentLesson() {
-      const active = allLessons.find(({ lesson }) => lessonStatus(state, lesson.id) === "AVAILABLE");
+      const statuses = lessonStatusMap(state);
+      const active = allLessons.find(({ lesson }) => statuses.get(lesson.id) === "AVAILABLE");
       return active ? getLesson(active.lesson.id) : null;
     },
     getDiagnostic: () => assessmentView(diagnostic),
@@ -267,11 +321,16 @@ export function createMockLearningProvider({
       return submit(diagnostic, answers, attemptId);
     },
     submitQuiz(lessonId: string, answers: Answers, attemptId: string = crypto.randomUUID()) {
+      const status = lessonStatusMap(state).get(lessonId);
+      if (status === "LOCKED") throw new Error("Ветка ещё закрыта: сначала пройди предыдущие карточки.");
       return submit(quizFor(requireLesson(lessonId).lesson), answers, attemptId);
     },
     submitExam(moduleId: string, answers: Answers, attemptId: string = crypto.randomUUID(), questionIds?: string[]) {
       const module = requireModule(moduleId);
-      if (module.lessons.some(({ id }) => lessonStatus(state, id) === "AVAILABLE")) {
+      if (!moduleIsOpen(state, programmingModules.indexOf(module))) {
+        throw new Error("Глава ещё закрыта: пройди уроки и контрольную предыдущих глав.");
+      }
+      if (module.lessons.some(({ id }) => !isLessonDone(state, id))) {
         throw new Error("Заверши или пропусти по диагностике все уроки модуля.");
       }
       const assessment = examFor(module, getAttempts(module.exam.id).length);
