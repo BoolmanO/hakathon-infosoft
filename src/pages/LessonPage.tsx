@@ -15,7 +15,7 @@ export function LessonPage({ lesson }: { lesson: LessonView }): ReactElement {
   return (
     <div className="space-y-4">
       <article className="panel space-y-4" aria-labelledby="lesson-title">
-        <p className="text-xs font-medium text-lesson">{lesson.moduleTitle} · Урок {lesson.number}</p>
+        <p className="text-xs font-medium text-quaternary">{lesson.moduleTitle} · Урок {lesson.number}</p>
         <h2 id="lesson-title" className="text-xl font-semibold tracking-tight">{lesson.title}</h2>
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
           {lesson.objectives.map((objective) => <li key={objective}>{objective}</li>)}
@@ -23,7 +23,7 @@ export function LessonPage({ lesson }: { lesson: LessonView }): ReactElement {
         <Markdown format={lesson.format}>{lesson.contentMd}</Markdown>
         {lesson.citations && lesson.citations.length > 0 && (
           <section className="space-y-1 border-t border-line pt-3 text-sm" aria-label="Источники урока">
-            <h3 className="font-medium text-library">Источники</h3>
+            <h3 className="font-medium text-secondary">Источники</h3>
             <ul className="list-disc space-y-1 pl-5 text-muted">
               {lesson.citations.map(({ id, filename, page }) => (
                 <li key={id} className="wrap-anywhere">{filename}{page !== undefined ? `, стр. ${page}` : ""}</li>
@@ -34,7 +34,7 @@ export function LessonPage({ lesson }: { lesson: LessonView }): ReactElement {
         <div className="flex flex-wrap gap-2">
           {lesson.status === "COMPLETED" ? (
             <>
-              <span className="self-center text-sm text-library">Урок пройден</span>
+              <span className="self-center text-sm text-secondary">Урок пройден</span>
               {canOpenExam ? (
                 <Button asChild><a href={`#/exam/${lesson.moduleId}`}>К контрольной</a></Button>
               ) : nextLesson && (

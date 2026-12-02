@@ -130,7 +130,7 @@ export function Settings() {
               spellCheck={false}
               required
             />
-            {urlError && <p id="llm-url-error" className="wrap-break-word text-xs text-review" role="alert">{urlError}</p>}
+            {urlError && <p id="llm-url-error" className="wrap-break-word text-xs text-error" role="alert">{urlError}</p>}
           </div>
 
           <div className="space-y-1.5">

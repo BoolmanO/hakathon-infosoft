@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 export function Progress({ className, value = 0, ...props }: ComponentProps<typeof ProgressPrimitive.Root>) {
   return (
     <ProgressPrimitive.Root {...props} value={value}
-      className={cn("relative h-1.5 w-full overflow-hidden rounded-full bg-library-soft", className)}>
-      <ProgressPrimitive.Indicator className="h-full w-full bg-library motion-safe:transition-transform"
+      className={cn("relative h-1.5 w-full overflow-hidden rounded-full bg-secondary-soft", className)}>
+      <ProgressPrimitive.Indicator className="h-full w-full bg-secondary motion-safe:transition-transform"
         style={{ transform: `translateX(-${100 - (value ?? 0)}%)` }} />
     </ProgressPrimitive.Root>
   );

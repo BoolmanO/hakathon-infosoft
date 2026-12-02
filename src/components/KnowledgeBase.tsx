@@ -97,12 +97,12 @@ export function KnowledgeBase({ courseId, compact = false }: { courseId: string;
 
   return (
     <section aria-labelledby={titleId} className="min-w-0">
-      <h2 id={titleId} className={compact ? "mb-1.5 text-xs font-semibold text-library" : "sr-only"}>
+      <h2 id={titleId} className={compact ? "mb-1.5 text-xs font-semibold text-secondary" : "sr-only"}>
         {compact ? <a href="#/knowledge" className="hover:underline focus-visible:underline">База знаний</a> : "База знаний"}
       </h2>
 
       <div
-        className={`rounded-md border border-dashed bg-library-soft px-2 py-1.5 ${dragging ? "border-library" : "border-library-line"}`}
+        className={`rounded-md border border-dashed bg-secondary-soft px-2 py-1.5 ${dragging ? "border-secondary" : "border-secondary-line"}`}
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes("Files")) return;
           event.preventDefault();
@@ -120,7 +120,7 @@ export function KnowledgeBase({ courseId, compact = false }: { courseId: string;
           if (!loading) void importFiles(Array.from(event.dataTransfer.files));
         }}
       >
-        <p className="mb-1 text-xs text-library">Перетащи файлы сюда</p>
+        <p className="mb-1 text-xs text-secondary">Перетащи файлы сюда</p>
         <input
           ref={input}
           type="file"
@@ -133,7 +133,7 @@ export function KnowledgeBase({ courseId, compact = false }: { courseId: string;
             void importFiles(selection);
           }}
         />
-        <Button variant="outline" className="min-h-7 border-library-line px-2 py-1 text-xs text-library hover:bg-library-soft" type="button" disabled={loading || !desktop} onClick={() => input.current?.click()}>
+        <Button variant="outline" className="min-h-7 border-secondary-line px-2 py-1 text-xs text-secondary hover:bg-secondary-soft" type="button" disabled={loading || !desktop} onClick={() => input.current?.click()}>
           <FolderOpen aria-hidden="true" />
           <span>Выбрать файлы</span>
         </Button>
@@ -143,7 +143,7 @@ export function KnowledgeBase({ courseId, compact = false }: { courseId: string;
         <ul aria-label="Добавленные файлы" className={`mt-2 divide-y divide-line ${compact ? "max-h-24 overflow-y-auto" : ""}`}>
           {files.map((file) => (
             <li key={file.id} className="flex items-center gap-2 py-1 text-xs">
-              <FileText aria-hidden="true" className="size-4 shrink-0 text-library" />
+              <FileText aria-hidden="true" className="size-4 shrink-0 text-secondary" />
               <span className="min-w-0 break-all">{file.filename} <span className="text-muted">({file.total_chunks} фрагм.)</span></span>
             </li>
           ))}

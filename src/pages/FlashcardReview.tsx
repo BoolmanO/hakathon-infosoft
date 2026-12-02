@@ -122,7 +122,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
         aria-valuemax={total}
       >
         <div
-          className="h-full rounded-full bg-review motion-safe:transition-[width] motion-safe:duration-500 motion-safe:ease-out"
+          className="h-full rounded-full bg-tertiary motion-safe:transition-[width] motion-safe:duration-500 motion-safe:ease-out"
           style={{ width: `${(completed / total) * 100}%` }}
         />
       </div>}
@@ -136,7 +136,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                 className={`grid transform-3d motion-safe:transition-transform motion-safe:duration-[var(--card-flip-duration)] motion-safe:ease-[cubic-bezier(0.3,0.8,0.3,1)] ${revealed ? "rotate-y-180" : ""}`}
               >
                 <div className={faceClassName} aria-hidden={revealed}>
-                  <p className="text-sm text-review capitalize">
+                  <p className="text-sm text-tertiary capitalize">
                     {sources[card.sourceType]}
                     {moduleTitle && (
                       <span className="text-muted normal-case">
@@ -153,8 +153,8 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                   </div>
                 </div>
 
-                <div id="card-answer" className={`${faceClassName} rotate-y-180 bg-review-soft`} aria-hidden={!revealed}>
-                  <p className="text-sm text-review">Ответ</p>
+                <div id="card-answer" className={`${faceClassName} rotate-y-180 bg-tertiary-soft`} aria-hidden={!revealed}>
+                  <p className="text-sm text-tertiary">Ответ</p>
                   <div className="mt-2"><Markdown links={false}>{card.backMd}</Markdown></div>
                   <div className="mt-auto pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>

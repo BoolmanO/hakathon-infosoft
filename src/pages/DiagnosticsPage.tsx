@@ -74,7 +74,7 @@ export function DiagnosticsPage(): ReactElement {
           </div>
           <form className="space-y-4" onSubmit={submitAnswer}>
             <AssessmentQuestion key={questionId} question={step.question} answer={answer} onAnswer={setAnswer} />
-            {error && <p role="alert" className="text-sm text-review">{error}</p>}
+            {error && <p role="alert" className="text-sm text-error">{error}</p>}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={!answer.trim() || pending}>{pending ? "Проверяем…" : "Ответить"}</Button>
               <Button type="button" variant="outline" onClick={() => advance(null)}>Не знаю</Button>
@@ -86,7 +86,7 @@ export function DiagnosticsPage(): ReactElement {
           <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Диагностика завершена</h2>
           {error ? (
             <>
-              <p role="alert" className="text-sm text-review">{error}</p>
+              <p role="alert" className="text-sm text-error">{error}</p>
               <Button type="button" onClick={() => { void save(responses); }}>Повторить сохранение</Button>
             </>
           ) : <p role="status" className="text-sm text-muted">Сохраняем профиль…</p>}

@@ -1,20 +1,22 @@
 /* ============================================================
-   Стартовый экран Kerno — космическая обложка приложения.
+   Стартовый экран Kerno — «индиго-ночь».
 
    Экран намеренно тёмный в любой теме: это обложка, а не
-   рабочая поверхность. Все цвета локальные, поэтому тема
-   приложения его не перекрашивает.
+   рабочая поверхность. Палитра спокойная и низконасыщенная:
+   глубокий индиго вместо конфетно-фиолетового, приглушённые
+   акценты. Все цвета локальные, поэтому тема приложения
+   его не перекрашивает.
    ============================================================ */
 
 .welcome {
-  --w-deep: #05030c;
-  --w-space: #0b0718;
-  --w-space-2: #150c2a;
-  --w-ink: #f1ecfd;
-  --w-muted: #a79ec6;
-  --w-accent: #a97cff;
-  --w-accent-soft: #cbb0ff;
-  --w-line: rgb(169 124 255 / 0.28);
+  --w-deep: #04050c;
+  --w-space: #090b18;
+  --w-space-2: #101226;
+  --w-ink: #e9ebf5;
+  --w-muted: #8b90a8;
+  --w-accent: #7d79e0;
+  --w-accent-soft: #b7b5ec;
+  --w-line: rgb(125 121 224 / 0.22);
 
   position: relative;
   isolation: isolate;
@@ -23,15 +25,17 @@
   min-height: 100dvh;
   overflow: hidden;
   background:
-    radial-gradient(120% 85% at 74% 4%, #271842 0%, transparent 58%),
-    radial-gradient(95% 70% at 6% 0%, #1c1133 0%, transparent 56%),
+    /* тусклые туманности: индиго справа сверху, глубокий сине-зелёный
+       слева снизу — намёк на цвет «библиотеки» из дизайн-системы */
+    radial-gradient(90% 62% at 86% -12%, #1b1f42 0%, transparent 62%),
+    radial-gradient(70% 55% at -6% 108%, #0e1a2c 0%, transparent 62%),
     linear-gradient(180deg, var(--w-space-2) 0%, var(--w-space) 44%, var(--w-deep) 100%);
   color: var(--w-ink);
   font-family: "Inter", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* --- звёздное поле: мелкие точки разной яркости --- */
+/* --- звёздное поле: редкие, тусклые точки без «блёстения» --- */
 
 .welcome::before {
   content: "";
@@ -40,92 +44,59 @@
   z-index: 0;
   pointer-events: none;
   background-image:
-    radial-gradient(1.7px 1.7px at 9% 13%, rgb(255 255 255 / 0.92) 50%, transparent 51%),
-    radial-gradient(1.2px 1.2px at 21% 31%, rgb(255 255 255 / 0.55) 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 33% 7%, rgb(222 207 255 / 0.85) 50%, transparent 51%),
-    radial-gradient(1.1px 1.1px at 43% 44%, rgb(255 255 255 / 0.45) 50%, transparent 51%),
-    radial-gradient(1.6px 1.6px at 52% 19%, rgb(255 255 255 / 0.75) 50%, transparent 51%),
-    radial-gradient(1.2px 1.2px at 61% 38%, rgb(228 216 255 / 0.6) 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 69% 9%, rgb(255 255 255 / 0.8) 50%, transparent 51%),
-    radial-gradient(1.1px 1.1px at 76% 29%, rgb(255 255 255 / 0.5) 50%, transparent 51%),
-    radial-gradient(1.8px 1.8px at 84% 17%, rgb(240 232 255 / 0.85) 50%, transparent 51%),
-    radial-gradient(1.2px 1.2px at 92% 41%, rgb(255 255 255 / 0.5) 50%, transparent 51%),
-    radial-gradient(1.1px 1.1px at 97% 23%, rgb(255 255 255 / 0.4) 50%, transparent 51%),
-    radial-gradient(1.2px 1.2px at 14% 59%, rgb(255 255 255 / 0.4) 50%, transparent 51%),
-    radial-gradient(1.4px 1.4px at 26% 71%, rgb(255 255 255 / 0.5) 50%, transparent 51%),
-    radial-gradient(1.1px 1.1px at 39% 63%, rgb(255 255 255 / 0.35) 50%, transparent 51%),
-    radial-gradient(1.3px 1.3px at 47% 82%, rgb(255 255 255 / 0.42) 50%, transparent 51%),
-    radial-gradient(1.2px 1.2px at 61% 74%, rgb(255 255 255 / 0.4) 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 73% 88%, rgb(255 255 255 / 0.45) 50%, transparent 51%),
-    radial-gradient(1.1px 1.1px at 88% 66%, rgb(255 255 255 / 0.4) 50%, transparent 51%),
-    radial-gradient(1.3px 1.3px at 95% 78%, rgb(255 255 255 / 0.38) 50%, transparent 51%),
-    radial-gradient(1.2px 1.2px at 6% 88%, rgb(255 255 255 / 0.3) 50%, transparent 51%);
+    radial-gradient(1.4px 1.4px at 14% 18%, rgb(205 208 235 / 0.5) 50%, transparent 51%),
+    radial-gradient(1px 1px at 28% 34%, rgb(180 185 220 / 0.35) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 41% 10%, rgb(220 215 250 / 0.45) 50%, transparent 51%),
+    radial-gradient(1px 1px at 55% 28%, rgb(200 205 240 / 0.3) 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 66% 14%, rgb(225 220 250 / 0.5) 50%, transparent 51%),
+    radial-gradient(1px 1px at 79% 30%, rgb(190 195 225 / 0.35) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 91% 12%, rgb(215 210 245 / 0.45) 50%, transparent 51%),
+    radial-gradient(1px 1px at 8% 52%, rgb(185 190 220 / 0.3) 50%, transparent 51%),
+    radial-gradient(1px 1px at 96% 46%, rgb(200 205 235 / 0.32) 50%, transparent 51%);
 }
 
-/* --- планета в левом верхнем углу ---
-   Крупное тело, срезанное краем экрана. Свет идёт снизу справа,
-   поэтому подсветка мягкая и не спорит с заголовком. */
+/* --- дальняя планета: одно тёмное тело с холодной кромкой --- */
 
-.welcome::after {
-  content: "";
+.welcome-planet {
   position: absolute;
-  top: -13rem;
-  left: -12rem;
+  top: 12%;
+  right: 10%;
   z-index: 0;
-  width: 30rem;
-  height: 30rem;
-  pointer-events: none;
+  width: clamp(3.4rem, 5.6vw, 5.2rem);
+  aspect-ratio: 1;
   border-radius: 50%;
-  background:
-    /* тёмные «моря» — только на видимой части, без грязных разводов */
-    radial-gradient(circle at 58% 34%, rgb(10 6 18 / 0.55) 0 44px, transparent 54px),
-    radial-gradient(circle at 42% 50%, rgb(10 6 18 / 0.45) 0 28px, transparent 36px),
-    radial-gradient(circle at 66% 58%, rgb(10 6 18 / 0.35) 0 20px, transparent 28px),
-    radial-gradient(circle at 36% 70%, rgb(10 6 18 / 0.32) 0 16px, transparent 24px),
-    /* легкий отсвет у правой-нижней кромки — только намёк на объём */
-    radial-gradient(circle at 82% 78%, rgb(150 118 216 / 0.26) 0%, rgb(112 82 176 / 0.1) 30%, transparent 58%),
-    /* тело: тёмное, чтобы не спорить с заголовком */
-    radial-gradient(circle at 68% 66%, #4e3579 0%, #3b2760 34%, #271a44 68%, #150e26 92%, #0a0613 100%);
-  box-shadow: inset -1.8rem -1.5rem 3.6rem rgb(5 2 12 / 0.8);
+  pointer-events: none;
+  background: radial-gradient(circle at 34% 30%, #3a4067 0%, #23274a 42%, #141732 72%, #0b0d1e 100%);
+  box-shadow:
+    inset -1.1rem -0.9rem 1.8rem rgb(3 4 10 / 0.85),
+    0 0 3.4rem rgb(125 121 224 / 0.1);
 }
 
-/* --- орбиты: тонкие эллипсы, только дуги --- */
+/* --- тонкая орбита: дуга за планетой, почти на грани видимости --- */
 
 .welcome-orbit {
   position: absolute;
   z-index: 0;
+  top: -34%;
+  right: -12%;
+  width: 62%;
+  height: 90%;
   pointer-events: none;
   border: 1px solid transparent;
   border-radius: 50%;
+  border-top-color: rgb(140 140 230 / 0.16);
+  border-left-color: rgb(140 140 230 / 0.05);
+  transform: rotate(18deg);
 }
 
-.welcome-orbit-a {
-  top: -24%;
-  left: 16%;
-  width: 84%;
-  height: 92%;
-  border-top-color: rgb(198 172 255 / 0.4);
-  border-right-color: rgb(198 172 255 / 0.08);
-  transform: rotate(-10deg);
-}
+/* --- виньетка: края кадра темнее, взгляд держится в центре --- */
 
-.welcome-orbit-b {
-  top: 4%;
-  right: -26%;
-  width: 62%;
-  height: 78%;
-  border-top-color: rgb(198 172 255 / 0.26);
-  border-left-color: rgb(198 172 255 / 0.08);
-  transform: rotate(22deg);
-}
-
-/* Тонкая рамка по краям экрана. */
-.welcome-frame {
+.welcome-vignette {
   position: absolute;
-  inset: clamp(0.5rem, 1.3vh, 0.85rem) clamp(0.5rem, 1.1vw, 0.9rem);
-  z-index: 1;
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
-  border: 1px solid rgb(169 124 255 / 0.1);
+  box-shadow: inset 0 0 clamp(6rem, 22vh, 12rem) rgb(3 4 10 / 0.65);
 }
 
 /* --- шапка --- */
@@ -190,27 +161,26 @@
   padding-bottom: clamp(0.5rem, 2vh, 2rem);
 }
 
-/* Уголок-скобка перед надзаголовком — деталь макета. */
+/* Короткая риска перед надзаголовком — тихая, «печатная» деталь. */
 .welcome-eyebrow {
   position: relative;
   margin: 0;
-  padding-left: 1.1rem;
+  padding-left: 1rem;
   font-size: clamp(0.58rem, 0.7vw, 0.66rem);
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--w-accent-soft);
+  color: var(--w-muted);
 }
 
 .welcome-eyebrow::before {
   content: "";
   position: absolute;
-  top: -0.3rem;
+  top: 0.45em;
   left: 0;
-  width: 0.55rem;
-  height: 1.2rem;
-  border-top: 1px solid rgb(203 176 255 / 0.5);
-  border-left: 1px solid rgb(203 176 255 / 0.5);
+  width: 0.7rem;
+  height: 1px;
+  background: var(--w-accent);
 }
 
 .welcome-title {
@@ -236,7 +206,7 @@
   text-wrap: pretty;
 }
 
-/* --- кнопка --- */
+/* --- кнопка: глубокий индиго, без конфетного свечения --- */
 
 .welcome-cta {
   display: inline-flex;
@@ -244,21 +214,25 @@
   gap: 0.7rem;
   margin-top: clamp(1.3rem, 3vh, 2.2rem);
   padding: 0.85rem 1.35rem;
-  border: 0;
-  border-radius: 0.35rem;
-  background: linear-gradient(180deg, #a97cf9, #8657f2);
-  color: #fff;
+  border: 1px solid rgb(168 168 240 / 0.25);
+  border-radius: 0.4rem;
+  background: linear-gradient(180deg, #6a65d8, #4e48b8);
+  color: #f4f3ff;
   font: inherit;
   font-size: clamp(0.85rem, 0.95vw, 0.95rem);
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 0.5rem 1.6rem rgb(124 76 240 / 0.28);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 0.5rem 1.4rem rgb(48 44 128 / 0.4);
   transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
 }
 
 .welcome-cta:hover {
-  filter: brightness(1.06);
-  box-shadow: 0 0.7rem 2rem rgb(124 76 240 / 0.34);
+  filter: brightness(1.05);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 0.6rem 1.6rem rgb(48 44 128 / 0.5);
 }
 
 .welcome-cta:active {
@@ -266,7 +240,7 @@
 }
 
 .welcome-cta:focus-visible {
-  outline: 2px solid #e2d3ff;
+  outline: 2px solid var(--w-accent-soft);
   outline-offset: 3px;
 }
 
@@ -307,7 +281,7 @@
 
 .welcome-trait + .welcome-trait {
   padding-left: clamp(0.8rem, 1.6vw, 1.3rem);
-  border-left: 1px solid rgb(169 124 255 / 0.24);
+  border-left: 1px solid var(--w-line);
 }
 
 .welcome-trait svg {
@@ -317,7 +291,7 @@
   color: var(--w-accent);
 }
 
-/* --- сцена справа: сова на лунном уступе --- */
+/* --- сцена справа: сова над лунаным горизонтом --- */
 
 .welcome-stage {
   position: relative;
@@ -328,90 +302,52 @@
   align-items: flex-end;
   justify-content: center;
   width: 100%;
-  min-height: clamp(13rem, 34vh, 24rem);
+  min-height: clamp(11rem, 30vh, 20rem);
   pointer-events: none;
 }
 
-.welcome-ground {
-  /* Геометрию и краски задаёт SVG в разметке: здесь только место.
-     Ширину задаём явно: у SVG left/right игнорируются, иначе гребень
-     обрывается прямоугольным торцом вместо ухода за край кадра. */
+/* Горизонт: пологая дуга луны на дне кадра. Края растворяются
+   в темноте, чтобы не обрываться прямоугольными торцами. */
+.welcome-horizon {
   position: absolute;
-  left: -20%;
+  left: -10%;
   bottom: -2%;
-  width: 170%;
-  height: clamp(13rem, 34vh, 20rem);
+  width: 120%;
+  height: clamp(9rem, 24vh, 15rem);
   pointer-events: none;
-  /* Левый край растворяется в темноте — никакого обрыва «доской». */
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 26%, #000 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 26%, #000 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+}
+
+.welcome-horizon-body {
+  fill: url(#kerno-horizon-fill);
+}
+
+.welcome-horizon-glow {
+  fill: url(#kerno-horizon-glow);
+}
+
+.welcome-horizon-crest {
+  fill: none;
+  stroke: rgb(140 140 235 / 0.5);
+  stroke-width: 2;
+}
+
+.welcome-horizon-crest-halo {
+  fill: none;
+  stroke: rgb(125 121 224 / 0.14);
+  stroke-width: 6;
 }
 
 .welcome-owl {
   position: relative;
   z-index: 1;
   display: block;
-  height: clamp(13rem, 37vh, 23rem);
+  height: clamp(11rem, 32vh, 19rem);
   width: auto;
-  margin-bottom: clamp(2rem, 8vh, 4.6rem);
-  filter: drop-shadow(0 1rem 1.6rem rgb(5 2 12 / 0.55));
-  animation: welcome-hover 9s ease-in-out infinite;
-}
-
-/* --- спутник --- */
-
-.welcome-satellite {
-  position: absolute;
-  top: 0;
-  right: 2%;
-  z-index: 0;
-  width: clamp(3.6rem, 5.4vw, 5rem);
-  height: auto;
-  color: #d7c8f8;
-  opacity: 0.92;
-  transform: rotate(-12deg);
-}
-
-.welcome-sat-panel {
-  fill: rgb(126 96 190 / 0.55);
-  stroke: rgb(214 197 255 / 0.75);
-  stroke-width: 1.6;
-}
-
-.welcome-sat-body {
-  fill: #241841;
-  stroke: rgb(222 209 255 / 0.9);
-  stroke-width: 1.8;
-}
-
-.welcome-sat-rod {
-  stroke: rgb(214 197 255 / 0.7);
-  stroke-width: 1.6;
-}
-
-/* --- звёздочки --- */
-
-.welcome-spark {
-  position: absolute;
-  z-index: 0;
-  background: #f2ecff;
-  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
-}
-
-.welcome-spark-a {
-  top: 30%;
-  right: 4%;
-  width: 1.35rem;
-  height: 1.35rem;
-  opacity: 0.85;
-}
-
-.welcome-spark-b {
-  top: 14%;
-  right: 26%;
-  width: 0.75rem;
-  height: 0.75rem;
-  opacity: 0.55;
+  margin-bottom: clamp(1.4rem, 5vh, 3rem);
+  filter: drop-shadow(0 0.8rem 1.4rem rgb(2 3 9 / 0.6));
+  animation: welcome-hover 10s ease-in-out infinite;
 }
 
 /* --- нижняя строка --- */
@@ -425,46 +361,24 @@
   gap: 1rem;
   padding: clamp(0.7rem, 1.6vh, 1.1rem) clamp(1rem, 2.2vw, 1.9rem);
   font-size: 0.72rem;
-  color: rgb(180 168 210 / 0.62);
+  color: rgb(139 144 168 / 0.62);
 }
 
 .welcome-foot p {
   margin: 0;
 }
 
-/* Ритмичные полоски — фирменный мотив из макета. */
-.welcome-stripes {
-  display: flex;
-  gap: 0.28rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.welcome-stripes li {
-  width: 0.3rem;
-  height: 0.85rem;
-  border-radius: 0.05rem;
-  background: var(--w-accent-soft);
-  transform: skewX(-18deg);
-  opacity: 0.9;
-}
-
-.welcome-stripes li:nth-child(2) { opacity: 0.6; }
-.welcome-stripes li:nth-child(3) { opacity: 0.36; }
-
 /* --- узкие экраны: сцена уходит под текст --- */
 
 @media (max-width: 900px) {
-  .welcome::after {
-    top: -18rem;
-    left: -20rem;
-    width: 34rem;
+  .welcome-planet {
+    top: 8%;
+    right: 6%;
+    width: 3.2rem;
   }
 
-  .welcome::after,
-  .welcome-orbit-b {
-    opacity: 0.7;
+  .welcome-orbit {
+    opacity: 0.6;
   }
 
   .welcome-main {
@@ -485,23 +399,12 @@
   }
 
   .welcome-owl {
-    height: clamp(9rem, 25vh, 15rem);
-    margin-bottom: clamp(0.8rem, 4vh, 2rem);
+    height: clamp(8rem, 22vh, 13rem);
+    margin-bottom: clamp(0.8rem, 4vh, 1.6rem);
   }
 
-  .welcome-ground {
-    left: 4%;
-    right: -1.5rem;
-    height: clamp(4.5rem, 13vh, 7.5rem);
-  }
-
-  .welcome-satellite,
-  .welcome-spark-b {
-    display: none;
-  }
-
-  .welcome-foot p {
-    display: none;
+  .welcome-horizon {
+    height: clamp(4.5rem, 12vh, 7rem);
   }
 }
 
@@ -522,8 +425,12 @@
 /* Низкое окно (например, 720x480 по умолчанию в Tauri). */
 @media (max-height: 560px) and (min-width: 901px) {
   .welcome-owl {
-    height: clamp(9rem, 30vh, 15rem);
+    height: clamp(8rem, 28vh, 13rem);
     margin-bottom: clamp(0.6rem, 4vh, 1.6rem);
+  }
+
+  .welcome-horizon {
+    height: clamp(4.5rem, 16vh, 8rem);
   }
 
   .welcome-title {
@@ -559,6 +466,6 @@
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-4px);
   }
 }

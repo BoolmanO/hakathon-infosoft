@@ -53,11 +53,11 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
       <h2 ref={heading} tabIndex={-1} id={id} className="text-lg font-semibold">{assessment.title}</h2>
       {result ? (
         <>
-          <p role="status" className={result.passed ? "text-library" : "text-lesson"}>
+          <p role="status" className={result.passed ? "text-secondary" : "text-quaternary"}>
             {result.percent}% · {result.passed ? "Зачёт" : "Ниже порога"} ({assessment.passingPercent}%)
           </p>
           {result.addedCardIds.length > 0 && (
-            <a href={reviewHref} className="text-sm text-review underline underline-offset-4">
+            <a href={reviewHref} className="text-sm text-tertiary underline underline-offset-4">
               К повторению · добавлено карточек {result.addedCardIds.length}
             </a>
           )}
@@ -65,7 +65,7 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
             {result.answers.map((answer) => (
               <li key={answer.questionId} className="space-y-2 border-t border-line pt-3">
                 <Markdown>{answer.promptMd}</Markdown>
-                <p className={answer.correct ? "text-library" : "text-lesson"}>
+                <p className={answer.correct ? "text-secondary" : "text-quaternary"}>
                   {answer.correct ? "Верно" : answer.answered ? "Ошибка" : "Без ответа"}
                 </p>
                 {answer.answered && (
@@ -104,7 +104,7 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
               onAnswer={(answer) => setAnswers((current) => ({ ...current, [question.id]: answer }))} />
           ))}
           <Button type="submit" disabled={pending}>{pending ? "Сохраняем…" : "Проверить ответы"}</Button>
-          {error && <p className="text-sm text-review" role="alert">{error}</p>}
+          {error && <p className="text-sm text-error" role="alert">{error}</p>}
         </form>
       )}
     </section>

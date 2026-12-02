@@ -32,9 +32,9 @@ import "./styles.css";
 const sections = [
   { id: "courses", href: "#/courses", label: "Курсы", Icon: Layers, iconColor: "text-primary" },
   { id: "learning", href: "#/learning", label: "Обучение", Icon: GraduationCap, iconColor: "text-primary" },
-  { id: "roadmap", href: "#/roadmap", label: "Курс", Icon: Map, iconColor: "text-library" },
-  { id: "lesson", href: "#/lesson", label: "Урок", Icon: BookOpen, iconColor: "text-lesson" },
-  { id: "review", href: "#/review", label: "Повторение", Icon: Repeat, iconColor: "text-review" },
+  { id: "roadmap", href: "#/roadmap", label: "Курс", Icon: Map, iconColor: "text-secondary" },
+  { id: "lesson", href: "#/lesson", label: "Урок", Icon: BookOpen, iconColor: "text-quaternary" },
+  { id: "review", href: "#/review", label: "Повторение", Icon: Repeat, iconColor: "text-tertiary" },
   { id: "diagnostics", href: "#/diagnostics", label: "Диагностика", Icon: ListChecks, iconColor: "text-primary" },
 ] as const;
 
@@ -98,7 +98,7 @@ function PlannedCourseWorkspace({ course }: { course: AppCourse }) {
       <h1 className="text-lg font-semibold">{course.title}</h1>
       {loadError ? (
         <>
-          <p role="alert" className="text-sm text-review">Не удалось открыть хранилище курса.</p>
+          <p role="alert" className="text-sm text-error">Не удалось открыть хранилище курса.</p>
           <Button type="button" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>Повторить</Button>
           <Button asChild variant="outline" className="ml-2"><a href="#/courses" onClick={() => {
             const builtin = getCourses().find((entry) => entry.builtin);
@@ -206,7 +206,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
               href="#/knowledge"
               aria-current={page === "knowledge" ? "page" : undefined}
             >
-              <FolderOpen aria-hidden="true" className="size-4.5 shrink-0 text-library" />
+              <FolderOpen aria-hidden="true" className="size-4.5 shrink-0 text-secondary" />
               <span className="sr-only sm:not-sr-only">База знаний</span>
             </a>
             {page !== "knowledge" && (
@@ -219,11 +219,11 @@ function Workspace({ planned }: { planned?: AppCourse }) {
 
         <div className="shrink-0 space-y-1 border-t border-line pt-2">
           <a className={sidebarItemClassName} href="#/review" aria-label={`Сегодня к повторению: ${today}`}>
-            <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-review" />
-            <span aria-hidden="true" className="text-xs font-semibold text-review tabular-nums sm:hidden">{dueCards}</span>
+            <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-tertiary" />
+            <span aria-hidden="true" className="text-xs font-semibold text-tertiary tabular-nums sm:hidden">{dueCards}</span>
             <span className="hidden leading-tight sm:block">
               <span className="block text-xs">Сегодня</span>
-              <span className="block text-xs font-semibold text-review tabular-nums">{today}</span>
+              <span className="block text-xs font-semibold text-tertiary tabular-nums">{today}</span>
             </span>
           </a>
           <ThemeToggle className={`${sidebarItemClassName} w-full`} />

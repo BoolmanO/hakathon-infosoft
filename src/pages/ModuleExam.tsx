@@ -27,7 +27,7 @@ function PlannedAssessment({ moduleId, examId }: { moduleId: string; examId: str
     <section className="panel space-y-3">
       {error ? (
         <>
-          <p role="alert" className="text-sm text-review wrap-anywhere">{error}</p>
+          <p role="alert" className="text-sm text-error wrap-anywhere">{error}</p>
           <Button type="button" onClick={() => { setError(""); setRetry((value) => value + 1); }}>Повторить</Button>
         </>
       ) : <p role="status" className="text-sm text-muted">Загружаем вариант контрольной…</p>}

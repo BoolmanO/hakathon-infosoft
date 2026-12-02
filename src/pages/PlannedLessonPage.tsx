@@ -31,7 +31,7 @@ export function PlannedLessonPage({ topic }: { topic: RoadmapLesson }): ReactEle
       <h2 id="topic-title" className="text-lg font-semibold wrap-anywhere">{topic.title}</h2>
       {load.status === "loading" ? (
         <p role="status" className="text-sm text-muted">Загружаем урок. При первом открытии методист подготовит материал и мини-тест.</p>
-      ) : <p role="alert" className="text-sm text-review wrap-anywhere">{load.message}</p>}
+      ) : <p role="alert" className="text-sm text-error wrap-anywhere">{load.message}</p>}
       <div className="flex flex-wrap gap-2">
         {load.status === "error" && <Button type="button" onClick={() => {
           setLoad({ status: "loading" });

@@ -211,7 +211,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
             placeholder="Например, Основы статистики"
           />
           {titleError && (
-            <span id="course-title-error" role="alert" className="block text-sm text-review">{titleError}</span>
+            <span id="course-title-error" role="alert" className="block text-sm text-error">{titleError}</span>
           )}
         </label>
         <label className="block space-y-1">
@@ -230,7 +230,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
             placeholder="Например, научиться считать производные степенных функций"
           />
           {descriptionError && (
-            <span id="course-description-error" role="alert" className="block text-sm text-review">{descriptionError}</span>
+            <span id="course-description-error" role="alert" className="block text-sm text-error">{descriptionError}</span>
           )}
         </label>
         <div className="flex flex-wrap gap-2">
@@ -239,7 +239,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
           </Button>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Отмена</Button>
         </div>
-        {step === "input" && error && <p role="alert" className="wrap-break-word text-sm text-review">{error}</p>}
+        {step === "input" && error && <p role="alert" className="wrap-break-word text-sm text-error">{error}</p>}
       </form>
 
       {step === "clarify" && (
@@ -284,7 +284,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
               <Button type="button" variant="outline" onClick={() => { void createWithPlan(questions); }}>Пропустить вопросы</Button>
               <Button type="button" variant="outline" onClick={backToInput}>Назад</Button>
             </div>
-            {error && <p role="alert" className="wrap-break-word text-sm text-review">{error}</p>}
+            {error && <p role="alert" className="wrap-break-word text-sm text-error">{error}</p>}
           </div>
         </div>
       )}
@@ -409,7 +409,7 @@ function LibraryPickerDialog({
           <p className="text-sm text-muted">В базе знаний пока нет документов.</p>
         )}
 
-        {error && <p role="alert" className="text-sm text-review">{error}</p>}
+        {error && <p role="alert" className="text-sm text-error">{error}</p>}
 
         <div className="flex flex-wrap gap-2">
           <Button
@@ -493,14 +493,14 @@ function DeleteCourseDialog({
           </Button>
           <Button
             type="button"
-            className="border-review bg-review text-primary-foreground hover:border-review hover:bg-review"
+            className="border-error bg-error text-primary-foreground hover:border-error hover:bg-error"
             disabled={pending}
             onClick={() => { void confirm(); }}
           >
             Удалить
           </Button>
         </div>
-        {error && <p role="alert" className="text-sm text-review wrap-anywhere">{error}</p>}
+        {error && <p role="alert" className="text-sm text-error wrap-anywhere">{error}</p>}
       </div>
     </div>
   );
@@ -570,7 +570,7 @@ export function CoursesPage(): ReactElement {
                   <span className="mt-1 block text-sm text-muted">
                     {course.description || "Без описания"}
                   </span>
-                  <span className="mt-1 block text-xs text-library">
+                  <span className="mt-1 block text-xs text-secondary">
                     {moduleLabel(course.moduleCount)}
                   </span>
                 </button>

@@ -5,3 +5,7 @@
 /.env
 /.env.*
 TEAM_LEAD_GUIDE.md
+
+# временные артефакты
+/tmp-design/
+/tmp/

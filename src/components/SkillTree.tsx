@@ -83,13 +83,13 @@ function chapterHeight(count: number): number {
 }
 
 const wireByState: Record<TreeState, string> = {
-  done: "stroke-library-line",
+  done: "stroke-secondary-line",
   open: "stroke-primary-line",
   locked: "stroke-control-line",
 };
 
 const cardByState: Record<TreeState, string> = {
-  done: "border-library-line bg-library-soft text-library",
+  done: "border-secondary-line bg-secondary-soft text-secondary",
   open: "border-primary-line bg-primary-soft text-primary",
   locked: "border-dashed border-control-line bg-fill text-muted",
 };
@@ -226,7 +226,7 @@ function ChapterTree({ chapter, isLast }: { chapter: TreeChapter; isLast: boolea
         className={cn(
           "absolute flex flex-col items-center justify-center rounded-full border-2 px-4 text-center shadow-sm",
           chapter.cleared
-            ? "border-library-line bg-library-soft text-library"
+            ? "border-secondary-line bg-secondary-soft text-secondary"
             : chapter.locked
               ? "border-dashed border-control-line bg-fill text-muted"
               : "border-primary-line bg-primary-soft text-primary",
@@ -281,7 +281,7 @@ export function SkillTree({ chapters }: { chapters: TreeChapter[] }): ReactEleme
     <div className="space-y-3">
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <li className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="size-2.5 rounded-full border border-library-line bg-library-soft" />
+          <span aria-hidden="true" className="size-2.5 rounded-full border border-secondary-line bg-secondary-soft" />
           пройдено
         </li>
         <li className="flex items-center gap-1.5">
