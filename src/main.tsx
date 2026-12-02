@@ -177,7 +177,7 @@ function App() {
       <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
         {page !== "courses" && <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>}
         {page === "courses" && <CoursesPage />}
-        {page === "learning" && <LearningPage course={course} lesson={usingPlanCourse ? null : currentLesson} hasContent={!usingPlanCourse} />}
+        {page === "learning" && <LearningPage course={course} lesson={usingPlanCourse ? null : currentLesson} modules={usingPlanCourse ? [] : modules} hasContent={!usingPlanCourse} />}
         {page === "roadmap" && (usingPlanCourse && plan
           ? <PlanRoadmap course={course} plan={plan} />
           : usingPlanCourse
