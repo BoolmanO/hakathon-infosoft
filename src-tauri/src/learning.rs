@@ -134,6 +134,16 @@ async fn write_progress(
             .await
             .map_err(storage_error)?;
     }
+    sqlx::query(
+        "DELETE FROM flashcards WHERE course_id = $1 AND id IN (
+          SELECT value FROM json_each($2, '$.removedCardIds')
+        )",
+    )
+    .bind(course_id)
+    .bind(&data)
+    .execute(&mut *tx)
+    .await
+    .map_err(storage_error)?;
     tx.commit().await.map_err(storage_error)?;
     Ok(true)
 }
@@ -220,6 +230,8 @@ mod tests {
             card["schedule"]["dueAt"] = json!(next_due);
             card["schedule"]["learningSteps"] = json!(1);
             card["schedule"]["reps"] = json!(1);
+            card["frontMd"] = json!("Уточнённый вопрос");
+            card["backMd"] = json!("Уточнённый ответ");
             let review = json!({
                 "id": "review", "cardId": "card", "rating": 3, "reviewedAt": due_at, "nextDueAt": next_due
             });
@@ -249,12 +261,32 @@ mod tests {
                 1
             );
             assert_eq!(persisted["snapshot"]["reviews"], json!([review]));
+            assert_eq!(
+                persisted["snapshot"]["cards"][0]["frontMd"],
+                "Уточнённый вопрос"
+            );
+            assert_eq!(
+                persisted["snapshot"]["cards"][0]["backMd"],
+                "Уточнённый ответ"
+            );
             let model =
                 sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = 'model'")
                     .fetch_one(&pool)
                     .await
                     .unwrap();
             assert_eq!(model, "fixture-model");
+            assert!(write_progress(
+                &pool,
+                &course,
+                None,
+                3,
+                &json!({ "removedCardIds": ["card"] }),
+            )
+            .await
+            .unwrap());
+            let deleted = read_progress(&pool, "course").await.unwrap().unwrap();
+            assert_eq!(deleted["snapshot"]["cards"], json!([]));
+            assert_eq!(deleted["snapshot"]["reviews"], json!([]));
         });
     }
 }

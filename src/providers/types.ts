@@ -19,6 +19,8 @@ export type QuestionView = Pick<QuestionBase, "id" | "promptMd"> & (
 
 export type LessonThesis = { id: string; frontMd: string; backMd: string; keyPointMd?: string };
 
+export type LearningAction = { href: string; label: string };
+
 export type LessonTopic = {
   id: string;
   title: string;

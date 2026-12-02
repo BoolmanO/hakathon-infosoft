@@ -28,8 +28,8 @@ export function PlanRoadmap({
   const lessons = plan.modules.reduce((total, module) => total + module.lessons.length, 0);
 
   return (
-    <div className="space-y-4">
-      <div className="panel space-y-2">
+    <div className="space-y-(--space-12)">
+      <div className="panel space-y-(--space-6)">
         <h2 className="text-xl font-semibold">{plan.title || course.title}</h2>
         <p className="text-sm text-muted">{plan.summary || course.description}</p>
         <p className="text-sm text-primary">

@@ -37,4 +37,9 @@ test("Генератор урока получает текст и страни�
   assert.ok(sources.every(({ id, text }) => typeof id === "string" && text.includes("Производная")));
   assert.deepEqual(await getSources({ courseId: "empty", moduleTitle: "Анализ", topic }), []);
   assert.equal(calls, 1);
+
+  const unavailable = createLessonSourceProvider(db, async () => { throw new Error("fast model unavailable"); });
+  const fallback = await unavailable({ courseId: "one", moduleTitle: "Анализ", topic });
+  assert.equal(fallback.find(({ filename }) => filename === "book.pdf")?.page, 2);
+  assert.deepEqual(fallback.map(({ filename }) => filename).sort(), ["book.pdf", "notes.txt"]);
 });

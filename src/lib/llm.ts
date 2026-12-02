@@ -7,7 +7,7 @@ export type ChatMessage = { role: "system" | "user" | "assistant"; content: stri
  * Запрос к OpenAI-совместимому провайдеру.
  *
  * Сам HTTP-запрос делает Rust (команда `llm_chat`): CSP приложения запрещает
- * фронтенду внешние запросы, а ключ хранится в SQLite и не попадает в JS.
+ * фронтенду внешние запросы, а ключ для запроса Rust читает из SQLite.
  */
 export async function chat(messages: ChatMessage[], modelKind: "default" | "fast" = "default"): Promise<string> {
   // В обычном браузере (без окна Tauri) IPC недоступен — говорим об этом прямо.
@@ -24,8 +24,9 @@ export async function chat(messages: ChatMessage[], modelKind: "default" | "fast
 }
 
 /** Проверка доступности провайдера перед длинным сценарием. */
-export async function pingProvider(): Promise<void> {
-  await chat([{ role: "user", content: "Ответь одним словом: готов" }]);
+export async function pingProvider(modelKind: "default" | "fast" = "default"): Promise<void> {
+  const reply = await chat([{ role: "user", content: "Ответь одним словом: готов" }], modelKind);
+  if (!reply.trim()) throw new Error("Провайдер вернул пустой ответ.");
 }
 
 const CLARIFY_SYSTEM = [
@@ -59,11 +60,30 @@ const PLAN_SYSTEM = [
 
 export function readJson(raw: string): unknown {
   const trimmed = raw.trim();
-  const withoutFence = trimmed
-    .replace(/^```(?:json)?/i, "")
-    .replace(/```$/, "")
-    .trim();
-  return JSON.parse(withoutFence);
+  try {
+    return JSON.parse(trimmed);
+  } catch (error) {
+    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*)```/i)?.[1];
+    if (fenced) return JSON.parse(fenced);
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start >= 0 && end > start) return JSON.parse(trimmed.slice(start, end + 1));
+    throw error;
+  }
+}
+
+export async function chatStructured<T>(messages: ChatMessage[], parse: (raw: string) => T): Promise<T> {
+  const raw = await chat(messages);
+  try {
+    return parse(raw);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Неверный формат.";
+    const revised = await chat([
+      ...messages,
+      { role: "user", content: `Предыдущий ответ не прошёл проверку: ${detail} Исправь ответ по исходной схеме и верни только JSON.` },
+    ]);
+    return parse(revised);
+  }
 }
 
 function str(value: unknown): string {
@@ -178,7 +198,10 @@ export async function clarifyCourse(title: string, description: string): Promise
     { role: "user", content: `Название: ${title}\nОписание (чему посвящён): ${description}` },
   ]);
 
-  const parsed = readJson(raw) as { questions?: unknown } | null;
+  const parsed = readJson(raw) as { understood?: unknown; reason?: unknown; questions?: unknown } | null;
+  if (parsed?.understood === false) {
+    throw new Error(str(parsed.reason) || "Уточни тему и цель курса.");
+  }
   if (!Array.isArray(parsed?.questions)) throw new Error("Провайдер не вернул список уточняющих вопросов.");
 
   const list = parsed.questions;
@@ -208,7 +231,7 @@ export async function planCourse(
     .map(({ question, answer }) => `- ${question}\n  Ответ: ${answer.trim()}`)
     .join("\n");
 
-  const raw = await chat([
+  return chatStructured([
     {
       role: "system",
       content: sources.length
@@ -224,37 +247,38 @@ export async function planCourse(
         ...(sources.length ? [`Выдержки из учебников:\n${JSON.stringify(sources)}`] : []),
       ].join("\n"),
     },
-  ]);
+  ], (raw) => {
 
-  let parsed: Record<string, unknown>;
-  try {
-    parsed = record(readJson(raw));
-  } catch {
-    throw new Error("Провайдер вернул план курса в неверном формате.");
-  }
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = record(readJson(raw));
+    } catch {
+      throw new Error("Провайдер вернул план курса в неверном формате.");
+    }
 
-  const modules: PlannedModule[] = (Array.isArray(parsed.modules) ? parsed.modules : [])
-    .map((item) => {
-      const module = record(item);
-      const lessons: PlannedLesson[] = (Array.isArray(module.lessons) ? module.lessons : [])
-        .map((lesson) => {
-          const entry = record(lesson);
-          return { title: str(entry.title), summary: str(entry.summary) };
-        })
-        .filter((lesson) => lesson.title.length > 0);
-      return {
-        title: str(module.title),
-        description: str(module.description),
-        lessons,
-      };
-    })
-    .filter((module) => module.title.length > 0 && module.lessons.length > 0);
+    const modules: PlannedModule[] = (Array.isArray(parsed.modules) ? parsed.modules : [])
+      .map((item) => {
+        const module = record(item);
+        const lessons: PlannedLesson[] = (Array.isArray(module.lessons) ? module.lessons : [])
+          .map((lesson) => {
+            const entry = record(lesson);
+            return { title: str(entry.title), summary: str(entry.summary) };
+          })
+          .filter((lesson) => lesson.title.length > 0);
+        return {
+          title: str(module.title),
+          description: str(module.description),
+          lessons,
+        };
+      })
+      .filter((module) => module.title.length > 0 && module.lessons.length > 0);
 
-  if (modules.length === 0) throw new Error("Провайдер не вернул ни одного модуля с уроками.");
+    if (modules.length === 0) throw new Error("Провайдер не вернул ни одного модуля с уроками.");
 
-  return {
-    title: str(parsed.title) || title,
-    summary: str(parsed.summary) || description,
-    modules,
-  };
+    return {
+      title: str(parsed.title) || title,
+      summary: str(parsed.summary) || description,
+      modules,
+    };
+  });
 }

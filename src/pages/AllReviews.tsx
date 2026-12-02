@@ -77,7 +77,7 @@ function CardForm({
         setBack("");
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Не удалось сохранить карточку.");
+      setError(caught instanceof Error ? caught.message : typeof caught === "string" ? caught : "Не удалось сохранить карточку.");
     } finally {
       setPending(false);
     }
@@ -105,7 +105,7 @@ function CardForm({
           rows={3}
         />
       </label>
-      {error && <p role="alert" className="text-xs text-review">{error}</p>}
+      {error && <p role="alert" className="text-xs text-tertiary">{error}</p>}
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>{submitLabel}</Button>
         {onCancel && (
@@ -118,7 +118,7 @@ function CardForm({
   );
 }
 
-export function AllReviews(): ReactElement {
+export function AllReviews({ now }: { now: Date }): ReactElement {
   const learning = useLearning();
   const snapshot = learning.getSnapshot();
   const cards = snapshot.cards;
@@ -130,8 +130,6 @@ export function AllReviews(): ReactElement {
   const [message, setMessage] = useState("");
   const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
 
-
-  const now = useMemo(() => new Date(), [cards]);
 
   function toggleFlip(cardId: string) {
     setFlippedIds((prev) => ({ ...prev, [cardId]: !prev[cardId] }));
@@ -165,7 +163,7 @@ export function AllReviews(): ReactElement {
       if (editingId === card.id) setEditingId(undefined);
       setMessage("Карточка удалена.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Не удалось удалить карточку.");
+      setMessage(error instanceof Error ? error.message : typeof error === "string" ? error : "Не удалось удалить карточку.");
     } finally {
       setPendingId(undefined);
     }
@@ -237,7 +235,7 @@ export function AllReviews(): ReactElement {
             const isEditing = editingId === card.id;
             const busy = pendingId === card.id;
 
-                        const isFlipped = Boolean(flippedIds[card.id]);
+            const isFlipped = Boolean(flippedIds[card.id]);
 
             if (isEditing) {
               return (
@@ -260,7 +258,15 @@ export function AllReviews(): ReactElement {
             }
 
             return (
-              <li key={card.id} className="perspective-[1000px]">
+              <li key={card.id} className="group relative perspective-[1000px]">
+                <button
+                  type="button"
+                  className="review-flip pointer-events-none absolute inset-0"
+                  aria-expanded={isFlipped}
+                  aria-controls={`review-answer-${card.id}`}
+                  aria-label={`${isFlipped ? "Показать вопрос" : "Показать ответ"}: ${card.frontMd}`}
+                  onClick={() => toggleFlip(card.id)}
+                />
                 <div
                   onClick={() => toggleFlip(card.id)}
                   className={`relative grid cursor-pointer rounded-xl select-none transform-3d motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out ${
@@ -269,12 +275,12 @@ export function AllReviews(): ReactElement {
                 >
                   {/* Лицевая сторона — Вопрос */}
                   <div
-                    className="panel col-start-1 row-start-1 flex flex-col justify-between p-4 backface-hidden hover:border-primary/45"
+                    className="panel col-start-1 row-start-1 flex flex-col justify-between p-4 backface-hidden hover:border-primary/45 group-has-[.review-flip:focus-visible]:border-primary"
                     aria-hidden={isFlipped}
                   >
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-review">{sources[card.sourceType]}</span>
+                        <span className="text-tertiary">{sources[card.sourceType]}</span>
                         <span className="text-muted">Нажмите, чтобы увидеть ответ</span>
                       </div>
 
@@ -306,7 +312,7 @@ export function AllReviews(): ReactElement {
                           {Array.from({ length: EASY_STREAK_TO_LEVEL_UP }, (_, index) => (
                             <span
                               key={index}
-                              className={`size-1.5 rounded-full ${index < streak ? "bg-review" : "bg-line"}`}
+                              className={`size-1.5 rounded-full ${index < streak ? "bg-tertiary" : "bg-line"}`}
                             />
                           ))}
                         </dd>
@@ -316,20 +322,22 @@ export function AllReviews(): ReactElement {
 
                   {/* Оборотная сторона — Ответ и кнопки справа друг под другом */}
                   <div
-                    className="panel col-start-1 row-start-1 flex flex-col justify-between border-review/40 bg-review-soft p-4 rotate-y-180 backface-hidden"
+                    id={`review-answer-${card.id}`}
+                    className="panel col-start-1 row-start-1 flex flex-col justify-between border-tertiary-line bg-tertiary-soft p-4 rotate-y-180 backface-hidden group-has-[.review-flip:focus-visible]:border-primary"
                     aria-hidden={!isFlipped}
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-review">Ответ</p>
+                    <div className="flex flex-wrap items-start justify-between gap-(--space-12)">
+                      <div className="min-w-0 flex-1 basis-36">
+                        <p className="text-xs font-medium text-tertiary">Ответ</p>
                         <div className="mt-2 text-sm text-ink">
                           <Markdown links={false}>{card.backMd}</Markdown>
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 flex-col gap-2">
+                      <div className="flex flex-wrap gap-(--space-6) sm:flex-col">
                         <button
                           type="button"
+                          tabIndex={isFlipped ? undefined : -1}
                           className="control justify-start bg-surface px-2.5 py-1.5 text-xs text-ink"
                           onClick={(event) => {
                             event.stopPropagation();
@@ -343,7 +351,8 @@ export function AllReviews(): ReactElement {
                         </button>
                         <button
                           type="button"
-                          className="control justify-start bg-surface px-2.5 py-1.5 text-xs text-review"
+                          tabIndex={isFlipped ? undefined : -1}
+                          className="control justify-start bg-surface px-2.5 py-1.5 text-xs text-tertiary"
                           disabled={busy}
                           onClick={(event) => {
                             event.stopPropagation();

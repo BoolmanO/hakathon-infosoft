@@ -7,8 +7,7 @@ import type { CourseInfo, RoadmapModule } from "@/providers/types";
  *
  * Глава нарисована овалом, уроки висят ветками по обе стороны ствола, а внизу
  * ветки снова сходятся в узел контрольной, от которого ствол идёт к следующей
- * главе. Непройденные уроки и главы закрыты: дальше по дереву не пройти, пока
- * не закрыты текущие карточки и задания.
+ * главе. Контрольная открывается после завершения или пропуска всех уроков главы.
  */
 export function RoadmapPage({ course, modules }: { course: CourseInfo; modules: RoadmapModule[] }): ReactElement {
   const chapters = roadmapToChapters(modules);
@@ -17,13 +16,13 @@ export function RoadmapPage({ course, modules }: { course: CourseInfo; modules: 
   const cleared = chapters.filter((chapter) => chapter.cleared).length;
 
   return (
-    <div className="space-y-4">
-      <div className="panel space-y-2">
+    <div className="space-y-(--space-12)">
+      <div className="panel space-y-(--space-6)">
         <h2 className="text-xl font-semibold">{course.title}</h2>
         <p className="text-sm text-muted">{course.description}</p>
         {modules.length > 0 && (
           <p className="text-sm text-primary tabular-nums">
-            {cleared} из {modules.length} глав закрыто · {done} из {total} карточек
+            {cleared} из {modules.length} глав закрыто · {done} из {total} уроков
           </p>
         )}
       </div>

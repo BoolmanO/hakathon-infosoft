@@ -24,7 +24,7 @@ function PlannedAssessment({ moduleId, examId }: { moduleId: string; examId: str
   }, [learning, moduleId, variant, retry]);
 
   if (!assessment) return (
-    <section className="panel space-y-3">
+    <section className="panel space-y-(--space-12)">
       {error ? (
         <>
           <p role="alert" className="text-sm text-error wrap-anywhere">{error}</p>
@@ -48,12 +48,15 @@ function PlannedAssessment({ moduleId, examId }: { moduleId: string; examId: str
   );
 }
 
+const attemptDate = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
+
 export function ModuleExam({ module, planned = false }: { module?: RoadmapModule; planned?: boolean }): ReactElement {
   const learning = useLearning();
   const exam = module?.exam;
+  const attempts = exam ? learning.getAttempts(exam.id) : [];
   const assessment = module && exam && exam.status !== "LOCKED" && !planned ? learning.getExam(module.id) : null;
   return (
-    <div className="space-y-4">
+    <div className="space-y-(--space-12)">
       {!module || !exam || exam.status === "LOCKED" ? (
         <p className="panel text-sm">{exam ? "Заверши уроки модуля, чтобы открыть контрольную." : "Контрольная недоступна."}</p>
       ) : planned ? (
@@ -61,9 +64,22 @@ export function ModuleExam({ module, planned = false }: { module?: RoadmapModule
       ) : assessment && (
         <AssessmentForm
           assessment={assessment}
-          previous={learning.getAttempts(exam.id).at(-1)}
+          previous={attempts.at(-1)}
           onSubmit={(answers, attemptId) => learning.submitExam(module.id, assessment.questions.map(({ id }) => id), answers, attemptId)}
         />
+      )}
+      {attempts.length > 0 && (
+        <details className="panel">
+          <summary className="cursor-pointer font-medium">История попыток ({attempts.length})</summary>
+          <ol className="mt-(--space-12) list-decimal space-y-(--space-6) pl-(--space-24) text-sm">
+            {attempts.map(({ attemptId, submittedAt, percent, passed }) => (
+              <li key={attemptId}>
+                <time dateTime={submittedAt}>{attemptDate.format(new Date(submittedAt))}</time>
+                {" · "}<span className={passed ? "text-great" : "text-alarm"}>{percent}% · {passed ? "Зачёт" : "Ниже порога"}</span>
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
       <a href="#/roadmap" className="inline-block text-sm text-primary underline underline-offset-4">К курсу</a>
     </div>

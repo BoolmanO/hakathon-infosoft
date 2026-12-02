@@ -27,7 +27,7 @@ async function renderOcrImage(page: PDFPageProxy): Promise<string> {
 export async function parsePdf(
   bytes: Uint8Array,
   onProgress?: OnImportProgress,
-  authorizeOcr?: (pageCount: number) => Promise<PdfOcrSession | null>,
+  authorizeOcr?: (pages: number[]) => Promise<PdfOcrSession | null>,
 ): Promise<ParsedChunk[]> {
   const loadingTask = getDocument({
     data: bytes.slice(),
@@ -35,7 +35,8 @@ export async function parsePdf(
 
   try {
     const pdf = await loadingTask.promise;
-    const chunks: ParsedChunk[] = [];
+    const chunks: (ParsedChunk & { page_number: number })[] = [];
+    const scanPages: number[] = [];
     const appendPageText = (text: string, pageNumber: number) => {
       for (const fragment of chunkText(text)) {
         chunks.push({ content: fragment, page_number: pageNumber });
@@ -61,7 +62,8 @@ export async function parsePdf(
         })
         .join("");
 
-      appendPageText(text, pageNumber);
+      if (text.trim()) appendPageText(text, pageNumber);
+      else scanPages.push(pageNumber);
       onProgress?.({
         stage: "parsing",
         completed: pageNumber,
@@ -69,21 +71,22 @@ export async function parsePdf(
       });
     }
 
-    if (chunks.length === 0) {
-      if (!authorizeOcr) throw new Error("PDF не содержит текстового слоя. Для сканов требуется OCR.");
-      const session = await authorizeOcr(pdf.numPages);
+    if (scanPages.length) {
+      if (!authorizeOcr) throw new Error("В PDF есть страницы без текстового слоя. Для сканов требуется OCR.");
+      const session = await authorizeOcr(scanPages);
       if (!session) throw new Error("Распознавание отменено. Учебник не добавлен.");
       try {
-        onProgress?.({ stage: "parsing", completed: 0, total: pdf.numPages });
-        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        onProgress?.({ stage: "recognizing", completed: 0, total: scanPages.length });
+        for (const [index, pageNumber] of scanPages.entries()) {
           const image = await renderOcrImage(await pdf.getPage(pageNumber));
           appendPageText(await session.recognizePage(pageNumber, image), pageNumber);
-          onProgress?.({ stage: "parsing", completed: pageNumber, total: pdf.numPages });
+          onProgress?.({ stage: "recognizing", completed: index + 1, total: scanPages.length });
         }
       } finally {
         await session.close().catch(() => undefined);
       }
       if (!chunks.length) throw new Error("Модель не нашла текст на страницах PDF.");
+      chunks.sort((left, right) => left.page_number - right.page_number);
     }
 
     return chunks;

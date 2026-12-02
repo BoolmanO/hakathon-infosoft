@@ -1,15 +1,21 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { generateLesson, generateModuleExam, type LessonSourceProvider } from "@/lib/lesson-methodist";
+import { generateLesson, generateModuleExam, type LessonSourceProvider, type LessonStage } from "@/lib/lesson-methodist";
 import type { CoursePlan } from "@/lib/llm";
 import type { CourseCatalog } from "./mock/learning";
 import type { CourseInfo, LessonMaterial, Question } from "./types";
 
-const pendingLessons = new Map<string, Promise<LessonMaterial>>();
+type LessonListener = (stage: LessonStage) => void;
+type LessonJob = {
+  stage: LessonStage;
+  listeners: Set<LessonListener>;
+  result: Promise<LessonMaterial>;
+};
+const pendingLessons = new Map<string, LessonJob>();
 const pendingExams = new Map<string, Promise<Question[]>>();
 
 export function createPlannedLessons(course: CourseInfo, plan?: CoursePlan, getSources?: LessonSourceProvider): {
   catalog: CourseCatalog;
-  prepareLesson: (lessonId: string) => Promise<void>;
+  prepareLesson: (lessonId: string, listener?: LessonListener) => Promise<void>;
   prepareExam: (moduleId: string, variant: number, previousPrompts: string[]) => Promise<void>;
 } {
   const materials = new Map<string, LessonMaterial>();
@@ -43,29 +49,47 @@ export function createPlannedLessons(course: CourseInfo, plan?: CoursePlan, getS
     return invoke("load_lesson_material", { courseId: course.id, lessonId });
   }
 
-  async function prepareLesson(lessonId: string): Promise<void> {
+  async function prepareLesson(lessonId: string, listener?: LessonListener): Promise<void> {
     if (materials.has(lessonId)) return;
     const context = topics.get(lessonId);
     if (!context) throw new Error("Урок не найден.");
     if (!isTauri()) throw new Error("Подготовка уроков доступна в десктопном приложении Kerno.");
 
-    const load = async (): Promise<LessonMaterial> => {
+    const load = async (update: LessonListener): Promise<LessonMaterial> => {
       const ids = { courseId: course.id, lessonId };
       const cached = await readStoredLesson(lessonId);
       if (cached) return cached;
-      const material = await generateLesson(context, getSources);
+      const material = await generateLesson(context, getSources, update);
+      update("saving");
       return invoke<LessonMaterial>("save_lesson_material", { ...ids, material });
     };
 
-    let work = pendingLessons.get(lessonId);
-    if (!work) {
-      work = load().finally(() => pendingLessons.delete(lessonId));
-      pendingLessons.set(lessonId, work);
+    let job = pendingLessons.get(lessonId);
+    if (!job) {
+      const listeners = new Set<LessonListener>();
+      const current: LessonJob = {
+        stage: "cache",
+        listeners,
+        result: load((stage) => {
+          current.stage = stage;
+          for (const notify of listeners) notify(stage);
+        }).finally(() => pendingLessons.delete(lessonId)),
+      };
+      pendingLessons.set(lessonId, current);
+      job = current;
     }
-    const material = await work;
-    // Early cached lessons do not record whether their theses appear in the mini-quiz.
-    const theses = material.theses?.filter(({ keyPointMd }) => keyPointMd).slice(0, 3) ?? [];
-    materials.set(lessonId, { ...material, theses });
+    if (listener) {
+      job.listeners.add(listener);
+      listener(job.stage);
+    }
+    try {
+      const material = await job.result;
+      // Early cached lessons do not record whether their theses appear in the mini-quiz.
+      const theses = material.theses?.filter(({ keyPointMd }) => keyPointMd).slice(0, 3) ?? [];
+      materials.set(lessonId, { ...material, theses });
+    } finally {
+      if (listener) job.listeners.delete(listener);
+    }
   }
 
   async function prepareExam(moduleId: string, variant: number, previousPrompts: string[]): Promise<void> {

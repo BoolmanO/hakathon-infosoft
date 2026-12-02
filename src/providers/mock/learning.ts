@@ -2,14 +2,9 @@ import type {
   Answers, AssessmentResult, CardSource, CourseInfo, CourseLesson, CourseModule, DiagnosticProfile, Flashcard, LessonMaterial,
   LessonStatus, LessonThesis, LessonTopic, LessonView, Question, ReviewLog, ReviewRating, RoadmapLesson, RoadmapModule,
 } from "../types";
-import { finishDiagnostic, type DiagnosticResponse } from "../diagnostic";
 import { assessmentView, grade, type Assessment } from "./assessment";
-import { programmingCourse, programmingModules } from "./programming";
 import { newSchedule, nextSchedule, previewSchedule } from "./scheduler";
 
-export const MOCK_LEARNING_STORAGE_KEY = "kerno.mock.programming.v1";
-
-type MockStorage = Pick<Storage, "getItem" | "setItem">;
 export type LearningSnapshot = {
   completed: string[];
   skipped: string[];
@@ -32,26 +27,12 @@ export type CourseCatalog = {
 };
 
 type MockOptions = {
-  storage?: MockStorage;
   clock?: () => Date;
-  seedProgress?: boolean;
   snapshot?: LearningSnapshot;
-  catalog?: CourseCatalog;
+  catalog: CourseCatalog;
 };
 
-type CardDraft = Pick<Flashcard, "frontMd" | "backMd"> & { lessonId?: string };
-
-const diagnostic: Assessment = {
-  id: "programming-diagnostic",
-  kind: "diagnostic",
-  title: "Входная диагностика по Python",
-  passingPercent: 70,
-  questions: programmingModules.map(({ lessons }) => ({
-    ...lessons[0].quiz[0],
-    id: `diagnostic:${lessons[0].id}`,
-    lessonId: lessons[0].id,
-  })),
-};
+type CardDraft = Pick<Flashcard, "frontMd" | "backMd"> & { lessonId?: string; moduleId?: string };
 
 function lessonStatus(state: LearningSnapshot, id: string): LessonStatus {
   if (state.completed.includes(id)) return "COMPLETED";
@@ -101,34 +82,14 @@ function appendCards(cards: Flashcard[], candidates: Flashcard[]) {
   });
 }
 
-function readState(storage: MockStorage | undefined): LearningSnapshot | undefined {
-  try {
-    const raw = storage?.getItem(MOCK_LEARNING_STORAGE_KEY);
-    if (raw) {
-      const state = JSON.parse(raw) as LearningSnapshot | null;
-      if (state && [state.completed, state.skipped, state.attempts, state.cards, state.reviews].every(Array.isArray)) {
-        return state;
-      }
-    }
-  } catch {
-    // The mock starts from its fixture when its saved snapshot is unavailable.
-  }
-}
-
-export function createMockLearningProvider({
-  storage,
-  clock = () => new Date(),
-  seedProgress = true,
-  snapshot,
-  catalog = { course: programmingCourse, modules: programmingModules },
-}: MockOptions = {}) {
+export function createMockLearningProvider({ clock = () => new Date(), snapshot, catalog }: MockOptions) {
   const { course, modules, getMaterial, getExamQuestions } = catalog;
   const allLessons = modules.flatMap((module) => module.lessons.map((lesson, index) => ({
     module, lesson, number: index + 1,
   })));
   const modulesById = new Map(modules.map((module) => [module.id, module]));
   const lessonsById = new Map(allLessons.map((entry) => [entry.lesson.id, entry]));
-  let state = snapshot ?? readState(storage) ?? initialState();
+  let state: LearningSnapshot = snapshot ?? { completed: [], skipped: [], attempts: [], reviews: [], cards: [] };
   const listeners = new Set<() => void>();
 
   function requireModule(id: string) {
@@ -155,7 +116,7 @@ export function createMockLearningProvider({
       id,
       courseId: course.id,
       lessonId: draft.lessonId ?? null,
-      moduleId: draft.lessonId ? requireLesson(draft.lessonId).module.id : null,
+      moduleId: draft.moduleId ?? (draft.lessonId ? requireLesson(draft.lessonId).module.id : null),
       sourceType,
       frontMd: draft.frontMd,
       backMd: draft.backMd,
@@ -168,19 +129,7 @@ export function createMockLearningProvider({
     return makeCard(`thesis:${lessonId}:${thesis.id}`, "LESSON_THESIS", { ...thesis, lessonId }, now);
   }
 
-  function initialState(): LearningSnapshot {
-    const first = allLessons[0]?.lesson;
-    const lesson = seedProgress && first && "theses" in first ? first : undefined;
-    const now = clock();
-    return {
-      completed: lesson ? [lesson.id] : [],
-      skipped: [], attempts: [], reviews: [],
-      cards: lesson ? lesson.theses.map((thesis) => thesisCard(lesson.id, thesis, now)) : [],
-    };
-  }
-
   function commit(next: LearningSnapshot) {
-    storage?.setItem(MOCK_LEARNING_STORAGE_KEY, JSON.stringify(next));
     state = next;
     for (const listener of listeners) listener();
   }
@@ -239,37 +188,31 @@ export function createMockLearningProvider({
     return previous;
   }
 
-  function submit(assessment: Assessment, answers: Answers, attemptId: string,
-    diagnosis?: { profile: DiagnosticProfile; knownLessonIds: string[] }) {
+  function submit(assessment: Assessment, answers: Answers, attemptId: string, examModuleId?: string) {
     const previous = priorAttempt(assessment.id, attemptId);
     if (previous) return previous;
 
     const now = clock();
     const result = grade(assessment, answers, attemptId, now);
     const sourceType = assessment.kind === "exam" ? "EXAM_MISTAKE" : "QUIZ_MISTAKE";
-    const mistakes = assessment.kind === "diagnostic" ? [] : result.answers
+    const mistakes = result.answers
       .filter(({ answered, correct }) => answered && !correct)
       .map((answer) => makeCard(`${sourceType}:${assessment.id}:${answer.questionId}`, sourceType, {
         frontMd: answer.promptMd,
         backMd: `${answer.correctAnswerMd}\n\n${answer.explanationMd}`,
         lessonId: answer.lessonId,
+        moduleId: examModuleId,
       }, now));
     const lessonId = assessment.kind === "quiz" && result.passed ? assessment.questions[0]?.lessonId : undefined;
     const theses = lessonId ? materialize(requireLesson(lessonId).lesson).theses.map((thesis) => thesisCard(lessonId, thesis, now)) : [];
     const added = appendCards(state.cards, [...mistakes, ...theses]);
     result.addedCardIds = added.map(({ id }) => id);
-    const skipped = assessment.kind === "diagnostic"
-      ? [...new Set([...state.skipped, ...(diagnosis?.knownLessonIds ?? result.answers.flatMap(({ correct, lessonId }) =>
-        correct && lessonId ? [lessonId] : []))])]
-      : state.skipped;
 
     commit({
       ...state,
-      skipped,
       completed: lessonId ? [...new Set([...state.completed, lessonId])] : state.completed,
       attempts: [...state.attempts, result],
       cards: [...state.cards, ...added],
-      knowledgeProfile: diagnosis?.profile ?? state.knowledgeProfile,
     });
     return result;
   }
@@ -278,11 +221,6 @@ export function createMockLearningProvider({
     const card = state.cards.find((card) => card.id === id);
     if (!card) throw new Error("Карточка не найдена.");
     return card;
-  }
-
-  function courseDiagnostic(): Assessment {
-    if (course.id !== programmingCourse.id) throw new Error("Диагностика недоступна для этого курса.");
-    return diagnostic;
   }
 
   function getNextLesson(): RoadmapLesson | null {
@@ -315,7 +253,6 @@ export function createMockLearningProvider({
       const next = getNextLesson();
       return next ? getLesson(next.id) : null;
     },
-    getDiagnostic: () => assessmentView(courseDiagnostic()),
     getQuiz: (lessonId: string) => assessmentView(quizFor(materialize(requireLesson(lessonId).lesson))),
     getExamAttempts(moduleId: string) {
       return requireUnlockedExam(moduleId).attempts;
@@ -326,14 +263,6 @@ export function createMockLearningProvider({
       return assessmentView(examFor(module, index, getExamQuestions?.(moduleId, index)));
     },
     getAttempts,
-    submitDiagnostic(answers: Answers, attemptId: string = crypto.randomUUID()) {
-      return submit(courseDiagnostic(), answers, attemptId);
-    },
-    submitAdaptiveDiagnostic(responses: readonly DiagnosticResponse[], attemptId: string = crypto.randomUUID()) {
-      const assessment = courseDiagnostic();
-      const outcome = finishDiagnostic(responses);
-      return submit({ ...assessment, questions: outcome.questions }, outcome.answers, attemptId, outcome);
-    },
     submitQuiz(lessonId: string, answers: Answers, attemptId: string = crypto.randomUUID()) {
       return submit(quizFor(materialize(requireLesson(lessonId).lesson)), answers, attemptId);
     },
@@ -347,7 +276,7 @@ export function createMockLearningProvider({
       if (questionIds && (
         assessment.questions.length !== questionIds.length || assessment.questions.some(({ id }, index) => id !== questionIds[index])
       )) throw new Error("Вопросы контрольной обновились. Открой текущую попытку.");
-      return submit(assessment, answers, attemptId);
+      return submit(assessment, answers, attemptId, moduleId);
     },
     addCard({ frontMd, backMd, lessonId }: CardDraft) {
       const draft = { frontMd: frontMd.trim(), backMd: backMd.trim(), lessonId };
@@ -402,13 +331,3 @@ export function createMockLearningProvider({
     },
   };
 }
-
-function browserStorage() {
-  try {
-    return typeof window === "undefined" ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-export const mockLearning = createMockLearningProvider({ storage: browserStorage() });

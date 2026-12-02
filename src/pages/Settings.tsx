@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { pingProvider } from "@/lib/llm";
 import { loadLlmSettings, normalizeLlmBaseUrl, saveLlmSettings } from "@/lib/llm-settings";
 
 export function Settings() {
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
+  const [fastModel, setFastModel] = useState("");
   const [token, setToken] = useState("");
   const [tokenEdited, setTokenEdited] = useState(false);
   const [savedBaseUrl, setSavedBaseUrl] = useState("");
@@ -41,6 +43,7 @@ export function Settings() {
         setBaseUrl(settings.baseUrl);
         setSavedBaseUrl(settings.baseUrl);
         setModel(settings.model);
+        setFastModel(settings.fastModel);
         setHasToken(settings.hasToken);
         // Сохранённый токен сразу показываем в поле, но под звёздочками.
         setToken(settings.token);
@@ -60,6 +63,8 @@ export function Settings() {
     setStatus("");
     setUrlError("");
 
+    const verify = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "verify";
+    const trimmedFastModel = fastModel.trim();
     const trimmedModel = model.trim();
     if (!trimmedModel) {
       setStatus("Укажи название модели.");
@@ -75,24 +80,33 @@ export function Settings() {
     }
 
     const enteredToken = token.trim();
-    const nextToken = tokenEdited && enteredToken ? enteredToken : removeToken ? "" : null;
+    const nextToken = tokenEdited ? enteredToken : removeToken ? "" : null;
 
     setBusy(true);
+    let saved = false;
     try {
-      await saveLlmSettings(normalizedUrl, trimmedModel, nextToken);
+      await saveLlmSettings(normalizedUrl, trimmedModel, trimmedFastModel, nextToken);
+      saved = true;
       const stillHasToken = Boolean(nextToken || (nextToken === null && hasToken && normalizedUrl === savedBaseUrl));
       setHasToken(stillHasToken);
       setSavedBaseUrl(normalizedUrl);
       setBaseUrl(normalizedUrl);
       setModel(trimmedModel);
+      setFastModel(trimmedFastModel);
       if (!stillHasToken) setToken("");
       if (nextToken) setToken(nextToken);
       setTokenEdited(false);
       setRemoveToken(false);
       setTokenVisible(false);
-      setStatus("Настройки сохранены.");
-    } catch {
-      setStatus("Не удалось сохранить настройки.");
+      if (verify) {
+        await pingProvider();
+        if (trimmedFastModel && trimmedFastModel !== trimmedModel) await pingProvider("fast");
+      }
+      setStatus(verify ? "Настройки сохранены. Подключение работает." : "Настройки сохранены.");
+    } catch (error) {
+      setStatus(saved
+        ? `Настройки сохранены. Проверка не прошла. ${error instanceof Error ? error.message : "Провайдер не ответил."}`
+        : "Не удалось сохранить настройки.");
     } finally {
       setBusy(false);
     }
@@ -101,10 +115,10 @@ export function Settings() {
   return (
     <section className="panel max-w-xl" aria-labelledby="llm-settings-heading">
       <h2 id="llm-settings-heading" className="text-lg font-semibold">Провайдер ИИ</h2>
-      <form className="mt-4 space-y-4" onSubmit={save} onChange={() => setStatus("")}>
-        <fieldset className="min-w-0 space-y-4" disabled={busy}>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="llm-model">Название модели</label>
+      <form className="mt-(--space-12) space-y-(--space-12)" onSubmit={save} onChange={() => setStatus("")}>
+        <fieldset className="min-w-0 space-y-(--space-12)" disabled={busy}>
+          <div className="space-y-(--space-6)">
+            <label className="text-sm font-medium" htmlFor="llm-model">Основная модель</label>
             <Input
               id="llm-model"
               value={model}
@@ -116,7 +130,19 @@ export function Settings() {
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-(--space-6)">
+            <label className="text-sm font-medium" htmlFor="llm-fast-model">Быстрая модель</label>
+            <Input
+              id="llm-fast-model"
+              value={fastModel}
+              onChange={(event) => setFastModel(event.target.value)}
+              placeholder="По умолчанию используется основная"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+
+          <div className="space-y-(--space-6)">
             <label className="text-sm font-medium" htmlFor="llm-base-url">URL OpenAI-совместимого API</label>
             <Input
               id="llm-base-url"
@@ -133,9 +159,9 @@ export function Settings() {
             {urlError && <p id="llm-url-error" className="wrap-break-word text-xs text-error" role="alert">{urlError}</p>}
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-(--space-6)">
             <label className="text-sm font-medium" htmlFor="llm-token">Токен API</label>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-(--space-6)">
               <Input
                 id="llm-token"
                 type={tokenVisible ? "text" : "password"}
@@ -162,7 +188,7 @@ export function Settings() {
               {hasToken ? "При смене URL введи токен для нового провайдера." : "Оставь пустым, если провайдер работает без токена."}
             </p>
             {hasToken && !token && (
-              <label className="flex cursor-pointer items-baseline gap-2 text-sm">
+              <label className="flex cursor-pointer items-baseline gap-(--space-6) text-sm">
                 <input
                   className="peer focus-visible:outline-none"
                   type="checkbox"
@@ -174,7 +200,10 @@ export function Settings() {
             )}
           </div>
 
-          <Button type="submit">Сохранить</Button>
+          <div className="flex flex-wrap gap-(--space-6)">
+            <Button type="submit">Сохранить</Button>
+            <Button type="submit" variant="outline" value="verify">Сохранить и проверить подключение</Button>
+          </div>
         </fieldset>
         <p role="status" className="text-sm text-muted empty:hidden">{busy ? "Подожди…" : status}</p>
       </form>

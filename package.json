@@ -10,11 +10,12 @@
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
-    "test": "node --import tsx --test tests/rag/*.test.ts",
+    "test": "node --import tsx --test tests/*/*.test.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:tests": "tsc -p tests/tsconfig.json"
   },
   "dependencies": {
+    "@fontsource-variable/roboto": "^5.3.0",
     "@open-spaced-repetition/srs-kit": "1.0.1",
     "@radix-ui/react-progress": "^1.2.1",
     "@radix-ui/react-slot": "^1.5.0",

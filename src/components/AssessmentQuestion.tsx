@@ -3,24 +3,28 @@ import { Markdown } from "@/components/Markdown";
 import { Input } from "@/components/ui/input";
 import type { QuestionView } from "@/providers/types";
 
-export function AssessmentQuestion({ question, answer, onAnswer }: {
+export function AssessmentQuestion({ question, answer, onAnswer, number }: {
   question: QuestionView;
   answer: string;
+  number?: number;
   onAnswer: (answer: string) => void;
 }): ReactElement {
   const promptId = useId();
   return (
-    <div className="min-w-0 space-y-2">
-      <div id={promptId}><Markdown links={false}>{question.promptMd}</Markdown></div>
+    <div className="min-w-0 space-y-(--space-6)">
+      <div id={promptId}>
+        {number !== undefined && <p className="mb-(--space-6) text-xs font-medium text-muted">Вопрос {number}</p>}
+        <Markdown links={false}>{question.promptMd}</Markdown>
+      </div>
       {question.kind === "short" ? (
         <Input aria-labelledby={promptId} value={answer} onChange={(event) => onAnswer(event.target.value)} />
       ) : (
-        <div role="radiogroup" aria-labelledby={promptId} className="space-y-2">
+        <div role="radiogroup" aria-labelledby={promptId} className="space-y-(--space-6)">
           {question.options.map((option) => {
             const optionId = `${promptId}-${option.id}`;
             return (
-              <div key={option.id} className="relative flex items-start gap-2 rounded-md border border-line px-3 py-2 has-checked:border-primary-line has-checked:bg-primary-soft">
-                <input id={optionId} aria-labelledby={`${optionId}-text`} className="peer mt-1 focus-visible:outline-none"
+              <div key={option.id} className="assessment-option relative flex items-start gap-(--space-6) rounded-8 border border-line px-(--space-12) py-(--space-6) has-checked:border-primary-line has-checked:bg-primary-soft">
+                <input id={optionId} aria-labelledby={`${optionId}-text`} className="peer mt-(--space-3) focus-visible:outline-none"
                   type="radio" name={promptId} value={option.id} checked={answer === option.id}
                   onChange={() => onAnswer(option.id)} />
                 <label htmlFor={optionId} className="absolute inset-0 cursor-pointer">

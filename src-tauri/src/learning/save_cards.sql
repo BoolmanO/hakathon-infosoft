@@ -13,6 +13,7 @@ SELECT value ->> '$.id', $1, value ->> '$.lessonId', value ->> '$.moduleId', val
 FROM json_each($2, '$.cards')
 WHERE true
 ON CONFLICT(id) DO UPDATE SET
+    front_md = excluded.front_md, back_md = excluded.back_md,
     due_at = excluded.due_at, last_review = excluded.last_review, stability = excluded.stability,
     difficulty = excluded.difficulty, elapsed_days = excluded.elapsed_days, scheduled_days = excluded.scheduled_days,
     learning_steps = excluded.learning_steps, reps = excluded.reps, lapses = excluded.lapses, state = excluded.state,

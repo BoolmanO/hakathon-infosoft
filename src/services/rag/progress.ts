@@ -1,5 +1,5 @@
 export interface ImportProgress {
-  stage: "parsing" | "saving" | "done";
+  stage: "parsing" | "recognizing" | "saving" | "done";
   completed: number;
   total: number;
 }

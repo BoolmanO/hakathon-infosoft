@@ -11,7 +11,7 @@ export interface PdfOcrSession {
   close(): Promise<void>;
 }
 
-export type RequestPdfOcr = (filename: string, pageCount: number) => Promise<PdfOcrSession | null>;
+export type RequestPdfOcr = (filename: string, pages: number[]) => Promise<PdfOcrSession | null>;
 
 export async function parseFile(
   filename: string,
@@ -23,7 +23,7 @@ export async function parseFile(
 
   if (lowerFilename.endsWith(".pdf")) {
     const { parsePdf } = await import("./pdfParser");
-    return parsePdf(bytes, onProgress, requestOcr && ((pageCount) => requestOcr(filename, pageCount)));
+    return parsePdf(bytes, onProgress, requestOcr && ((pages) => requestOcr(filename, pages)));
   }
 
   if (

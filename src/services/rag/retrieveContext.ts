@@ -26,6 +26,19 @@ export async function retrieveContext(
     return [];
   }
 
-  const terms = await expandQuery(chat, lesson);
-  return searchChunks(db, courseId, terms);
+  let expanded: string[];
+  try {
+    expanded = await expandQuery(chat, lesson);
+  } catch {
+    // Literature remains available when the fast model cannot expand the query.
+    expanded = [];
+  }
+
+  if (expanded.length > 0) {
+    const matches = await searchChunks(db, courseId, expanded);
+    if (matches.length > 0) return matches;
+  }
+
+  const words = [lesson.title, ...lesson.objectives].join(" ").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  return searchChunks(db, courseId, [...new Set(words)].slice(0, 12));
 }

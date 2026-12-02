@@ -1,31 +1,42 @@
+import ArrowRight from "lucide-react/icons/arrow-right";
 import type { ReactElement } from "react";
-import type { RoadmapModule } from "@/providers/types";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import type { LearningAction, RoadmapModule } from "@/providers/types";
 
-export function CurrentModule({ module }: { module: RoadmapModule }): ReactElement {
-  const { order, title, completed, lessons, progress } = module;
-
+export function CurrentModule({
+  courseTitle, module, action,
+}: {
+  courseTitle: string;
+  module?: RoadmapModule;
+  action: LearningAction;
+}): ReactElement {
   return (
-    <section className="mb-2 min-w-0 rounded-lg border border-primary-line bg-primary-soft px-1 py-1.5 sm:px-2.5 sm:py-2" aria-label="Текущий модуль">
-      <p className="sr-only text-xs font-medium text-primary sm:not-sr-only">Текущий модуль</p>
-      <h2 className="flex min-w-0 items-baseline justify-center gap-1.5 text-sm font-semibold sm:mt-0.5 sm:justify-start">
-        <span className="shrink-0 font-mono text-xs text-primary">{order}</span>
-        <span className="sr-only sm:not-sr-only sm:min-w-0 sm:truncate">{title}</span>
-      </h2>
-      <div className="mt-0.5 flex items-baseline justify-center gap-2 text-xs tabular-nums sm:mt-1.5 sm:justify-between">
-        <span className="sr-only text-muted sm:not-sr-only">{completed} из {lessons.length} уроков</span>
-        <span className="font-semibold text-primary">{progress}%</span>
-      </div>
-      <div
-        className="sr-only sm:not-sr-only sm:mt-1.5 sm:flex sm:gap-0.5"
-        role="progressbar"
-        aria-label="Прогресс модуля"
-        aria-valuenow={progress}
-        aria-valuetext={`${completed} из ${lessons.length} уроков, ${progress}%`}
-      >
-        {lessons.map((lesson) => (
-          <span key={lesson.id} className={`h-1 flex-1 rounded-sm ${lesson.status !== "AVAILABLE" ? "bg-primary" : "bg-primary-line"}`} />
-        ))}
-      </div>
+    <section
+      className="sidebar-progress mb-(--space-12) min-w-0 space-y-(--space-6) rounded-8 border border-primary-line bg-primary-soft p-(--space-12)"
+      aria-label="Текущий курс"
+    >
+      <h2 className="text-sm font-semibold wrap-anywhere">{courseTitle}</h2>
+      {module && (
+        <div className="space-y-(--space-6)">
+          <div className="flex items-start justify-between gap-(--space-6) text-xs text-muted">
+            <p className="min-w-0 wrap-anywhere">{module.title}</p>
+            <p className="shrink-0 tabular-nums" aria-hidden="true">{module.completed}/{module.lessons.length}</p>
+          </div>
+          <Progress
+            className="h-1 rounded-2 bg-primary-line"
+            value={module.progress}
+            aria-label="Прогресс модуля"
+            aria-valuetext={`${module.completed} из ${module.lessons.length} уроков, ${module.progress}%`}
+          />
+        </div>
+      )}
+      <Button asChild variant="outline" className="mt-(--space-6) min-h-8 w-full justify-between border-primary-line text-primary">
+        <a href={action.href}>
+          <span>{action.label}</span>
+          <ArrowRight aria-hidden="true" />
+        </a>
+      </Button>
     </section>
   );
 }

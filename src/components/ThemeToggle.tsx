@@ -1,33 +1,38 @@
+import Monitor from "lucide-react/icons/monitor";
 import Moon from "lucide-react/icons/moon";
 import Sun from "lucide-react/icons/sun";
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { Toggle } from "@/components/ui/toggle";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 
-type Theme = "light" | "dark";
+type Theme = "light" | "dark" | "system";
 
 const themeKey = "kerno.theme";
-const systemScheme = window.matchMedia("(prefers-color-scheme: dark)");
+const themes = {
+  light: { Icon: Sun, label: "Светлая тема", next: "dark" },
+  dark: { Icon: Moon, label: "Тёмная тема", next: "system" },
+  system: { Icon: Monitor, label: "Системная тема", next: "light" },
+} as const satisfies Record<Theme, { Icon: typeof Sun; label: string; next: Theme }>;
 
-function readTheme(): Theme | null {
+function readTheme(): Theme {
   try {
     const value = localStorage.getItem(themeKey);
-    return value === "light" || value === "dark" ? value : null;
+    return value === "light" || value === "dark" ? value : "system";
   } catch {
-    return null;
+    return "system";
   }
 }
 
-function subscribeToSystemScheme(onChange: () => void) {
-  systemScheme.addEventListener("change", onChange);
-  return () => systemScheme.removeEventListener("change", onChange);
+function applyTheme(theme: Theme) {
+  const root = document.documentElement;
+  if (theme === "system") delete root.dataset.theme;
+  else root.dataset.theme = theme;
 }
 
-function prefersDark() {
-  return systemScheme.matches;
-}
+let selectedTheme = readTheme();
+applyTheme(selectedTheme);
 
 const themeTransitionClass = "theme-transition";
-const themeTransitionMs = 700;
+const themeTransitionMs = 320;
 let themeTransitionTimer = 0;
 
 // Запасной вариант, когда View Transitions не поддерживаются: общая смена цветов.
@@ -44,7 +49,11 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // Плавное растворение: без перелистывания, новый слой мягко проявляется (см. styles.css).
 function applyThemeChange(apply: () => void) {
-  if (reduceMotion.matches || typeof document.startViewTransition !== "function") {
+  if (reduceMotion.matches) {
+    apply();
+    return;
+  }
+  if (typeof document.startViewTransition !== "function") {
     playFallbackTransition();
     apply();
     return;
@@ -52,38 +61,41 @@ function applyThemeChange(apply: () => void) {
   document.startViewTransition(apply);
 }
 
-export function ThemeToggle({ className }: { className?: string }) {
-  const [theme, setTheme] = useState(readTheme);
-  const systemIsDark = useSyncExternalStore(subscribeToSystemScheme, prefersDark);
-  const isDark = theme === null ? systemIsDark : theme === "dark";
-  const Icon = isDark ? Moon : Sun;
-  const label = isDark ? "Тёмная тема" : "Светлая тема";
-  const nextThemeLabel = isDark ? "светлую" : "тёмную";
+export function ThemeToggle({
+  className,
+  compact = false,
+  sidebar = false,
+}: {
+  className?: string;
+  compact?: boolean;
+  sidebar?: boolean;
+}) {
+  const [theme, setTheme] = useState(selectedTheme);
+  const { Icon, label, next } = themes[theme];
 
-  useLayoutEffect(() => {
-    if (theme !== null) document.documentElement.dataset.theme = theme;
-  }, [theme]);
-
-  function changeTheme(dark: boolean) {
-    const nextTheme = dark ? "dark" : "light";
-    applyThemeChange(() => setTheme(nextTheme));
-    try {
-      localStorage.setItem(themeKey, nextTheme);
-    } catch {
-      // The selection still applies for the current session.
-    }
+  function changeTheme() {
+    applyThemeChange(() => {
+      selectedTheme = next;
+      applyTheme(next);
+      setTheme(next);
+      try {
+        localStorage.setItem(themeKey, next);
+      } catch {
+        // The selection still applies for the current session.
+      }
+    });
   }
 
   return (
-    <Toggle
-      className={className}
-      pressed={isDark}
-      onPressedChange={changeTheme}
-      aria-label={`${label}. Переключить на ${nextThemeLabel}`}
-      aria-pressed={undefined}
+    <Button
+      type="button"
+      variant="outline"
+      className={`min-h-9 min-w-9 border-transparent bg-transparent px-(--space-6) hover:bg-fill ${sidebar ? "[&_svg]:size-6" : "[&_svg]:size-5"} ${className ?? ""}`}
+      onClick={changeTheme}
+      aria-label={`${label}. Следующая: ${themes[next].label.toLowerCase()}`}
     >
-      <Icon aria-hidden="true" className="size-5" />
-      <span className="sr-only sm:not-sr-only">{label}</span>
-    </Toggle>
+      <Icon aria-hidden="true" className={sidebar ? "sidebar-glyph" : undefined} />
+      <span className={sidebar ? "sidebar-label" : compact ? "sr-only" : "sr-only sm:not-sr-only"}>{label}</span>
+    </Button>
   );
 }

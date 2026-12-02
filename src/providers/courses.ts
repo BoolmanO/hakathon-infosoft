@@ -1,10 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import Database from "@tauri-apps/plugin-sql";
 import type { CoursePlan } from "@/lib/llm";
-import { programmingCourse, programmingModules } from "./mock/programming";
 import type { CourseInfo } from "./types";
 
 export type AppCourse = CourseInfo & {
-  builtin: boolean;
   moduleCount: number;
   plan?: CoursePlan;
 };
@@ -13,21 +12,11 @@ type StoredCourse = {
   id: string;
   title: string;
   description: string;
-  builtin: boolean;
   plan?: CoursePlan;
 };
 
 const COURSES_KEY = "kerno.courses.v1";
 const SELECTED_KEY = "kerno.courses.selected.v1";
-
-function builtinSeed(): StoredCourse[] {
-  return [{
-    id: programmingCourse.id,
-    title: programmingCourse.title,
-    description: programmingCourse.description,
-    builtin: true,
-  }];
-}
 
 function getStorage(): Storage | undefined {
   try {
@@ -40,24 +29,23 @@ function getStorage(): Storage | undefined {
 function readCourses(): StoredCourse[] {
   const storage = getStorage();
   const raw = storage?.getItem(COURSES_KEY);
-  if (!raw) return builtinSeed();
+  if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return builtinSeed();
+    if (!Array.isArray(parsed)) return [];
     return parsed.flatMap((item) => {
       if (typeof item !== "object" || item === null) return [];
-      const { id, title, description, builtin, plan } = item as Partial<StoredCourse>;
-      if (typeof id !== "string" || typeof title !== "string") return [];
+      const { id, title, description, builtin, plan } = item as Partial<StoredCourse> & { builtin?: boolean };
+      if (typeof id !== "string" || typeof title !== "string" || builtin || id === "programming-python") return [];
       return [{
         id,
         title,
         description: typeof description === "string" ? description : "",
-        builtin: builtin === true,
         ...(isPlan(plan) ? { plan } : {}),
       }];
     });
   } catch {
-    return builtinSeed();
+    return [];
   }
 }
 
@@ -73,17 +61,18 @@ function readSelectedId(): string | null {
 function isPlan(value: unknown): value is CoursePlan {
   if (typeof value !== "object" || value === null) return false;
   const plan = value as Partial<CoursePlan>;
-  return typeof plan.title === "string" && Array.isArray(plan.modules);
+  return typeof plan.title === "string" && typeof plan.summary === "string" && Array.isArray(plan.modules)
+    && plan.modules.every((module) => module && typeof module.title === "string"
+      && typeof module.description === "string" && Array.isArray(module.lessons)
+      && module.lessons.every((lesson) => lesson && typeof lesson.title === "string" && typeof lesson.summary === "string"));
 }
 
 function toAppCourse(course: StoredCourse): AppCourse {
-  const plannedModules = course.plan?.modules.length ?? 0;
   return {
     id: course.id,
     title: course.title,
     description: course.description,
-    builtin: course.builtin,
-    moduleCount: course.id === programmingCourse.id ? programmingModules.length : plannedModules,
+    moduleCount: course.plan?.modules.length ?? 0,
     ...(course.plan ? { plan: course.plan } : {}),
   };
 }
@@ -104,7 +93,7 @@ function persist() {
   const storage = getStorage();
   if (!storage) return;
   try {
-    storage.setItem(COURSES_KEY, JSON.stringify(storedCourses));
+    if (!isTauri()) storage.setItem(COURSES_KEY, JSON.stringify(storedCourses));
     if (selectedId === null) storage.removeItem(SELECTED_KEY);
     else storage.setItem(SELECTED_KEY, selectedId);
   } catch {
@@ -118,6 +107,49 @@ function commitCourses(next: StoredCourse[], nextSelected: string | null) {
   coursesSnapshot = next.map(toAppCourse);
   persist();
   emit();
+}
+
+async function publishPlan(courseId: string, plan: CoursePlan) {
+  const result = await Database.get("sqlite:kerno.db").execute(
+    "UPDATE courses SET plan_json = COALESCE(plan_json, $2) WHERE id = $1",
+    [courseId, JSON.stringify(plan)],
+  );
+  if (result.rowsAffected !== 1) throw new Error("Не удалось сохранить план курса.");
+}
+
+export async function initializeCourses(prepare: (course: AppCourse) => Promise<unknown>) {
+  if (!isTauri()) return;
+  const db = Database.get("sqlite:kerno.db");
+  const rows = await db.select<{ id: string; title: string; goal: string | null; plan_json: string | null }[]>(
+    "SELECT id, title, goal, plan_json FROM courses WHERE id LIKE 'course-%' ORDER BY created_at, id",
+  );
+  const publishedIds = new Set(rows.filter(({ plan_json }) => plan_json !== null).map(({ id }) => id));
+  const recovered = [];
+  for (const { id, title, goal, plan_json } of rows) {
+    if (!plan_json) continue;
+    const plan: unknown = JSON.parse(plan_json);
+    if (!isPlan(plan)) throw new Error("Не удалось прочитать сохранённый план курса.");
+    recovered.push({ id, title, description: goal ?? plan.summary, plan });
+  }
+
+  for (const legacy of readCourses()) {
+    if (publishedIds.has(legacy.id)) continue;
+    if (legacy.plan) {
+      await prepare(toAppCourse(legacy));
+      await publishPlan(legacy.id, legacy.plan);
+    }
+    recovered.push(legacy);
+  }
+
+  // Keep old browser-only entries that have no generated plan.
+  try {
+    const drafts = recovered.filter(({ plan }) => !plan);
+    if (drafts.length) getStorage()?.setItem(COURSES_KEY, JSON.stringify(drafts));
+    else getStorage()?.removeItem(COURSES_KEY);
+  } catch {
+    // SQLite is authoritative for published plans.
+  }
+  commitCourses(recovered, recovered.some(({ id }) => id === selectedId) ? selectedId : null);
 }
 
 export function subscribeCourses(listener: () => void) {
@@ -163,12 +195,12 @@ export async function addCourse(
     id: `course-${crypto.randomUUID()}`,
     title: cleanTitle,
     description: cleanDescription,
-    builtin: false,
     ...(plan ? { plan } : {}),
   };
   if (prepare) {
     try {
       await prepare(toAppCourse(created));
+      if (isTauri() && plan) await publishPlan(created.id, plan);
     } catch (error) {
       await invoke("delete_planned_course", { courseId: created.id }).catch((cleanupError) => {
         console.error("Не удалось удалить черновик курса", cleanupError);
@@ -186,8 +218,12 @@ export async function addCourse(
 
 export async function removeCourse(courseId: string): Promise<void> {
   const course = storedCourses.find(({ id }) => id === courseId);
-  if (!course || course.builtin) return;
+  if (!course) return;
   if (isTauri()) await invoke("delete_planned_course", { courseId });
+  if (isTauri() && !course.plan) {
+    const drafts = readCourses().filter((entry) => entry.id !== courseId);
+    getStorage()?.setItem(COURSES_KEY, JSON.stringify(drafts));
+  }
   const next = storedCourses.filter(({ id }) => id !== courseId);
   if (next.length === storedCourses.length) return;
   const nextSelected = selectedId === courseId ? null : selectedId;

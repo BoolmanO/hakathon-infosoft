@@ -23,8 +23,7 @@ struct OcrProvider {
 struct OcrGrant {
     provider: OcrProvider,
     window: String,
-    page_count: u32,
-    next_page: u32,
+    pages: std::vec::IntoIter<u32>,
     last_used: Instant,
 }
 
@@ -42,12 +41,11 @@ impl OcrSessions {
             .ok_or("Сначала подтверди распознавание PDF.")?;
         if grant.window != window
             || grant.last_used.elapsed() >= SESSION_IDLE_LIMIT
-            || page != grant.next_page
-            || page > grant.page_count
+            || grant.pages.as_slice().first() != Some(&page)
         {
             return Err("Для этой страницы нет действующего подтверждения распознавания.".into());
         }
-        grant.next_page += 1;
+        grant.pages.next();
         grant.last_used = Instant::now();
         Ok(grant.provider.clone())
     }
@@ -94,10 +92,15 @@ pub async fn authorize_pdf_ocr(
     databases: State<'_, DbInstances>,
     sessions: State<'_, OcrSessions>,
     confirmed_destination: OcrDestination,
-    page_count: u32,
+    pages: Vec<u32>,
     session_id: String,
 ) -> Result<(), String> {
-    if page_count == 0 || page_count == u32::MAX || session_id.is_empty() || session_id.len() > 64 {
+    if pages.is_empty()
+        || pages[0] == 0
+        || pages.windows(2).any(|pair| pair[0] >= pair[1])
+        || session_id.is_empty()
+        || session_id.len() > 64
+    {
         return Err("Не удалось определить страницы PDF.".into());
     }
     let (provider, token) = destination(&databases).await?;
@@ -125,8 +128,7 @@ pub async fn authorize_pdf_ocr(
                 token,
             },
             window: window.label().to_string(),
-            page_count,
-            next_page: 1,
+            pages: pages.into_iter(),
             last_used: Instant::now(),
         },
     );
@@ -193,19 +195,34 @@ impl OcrProvider {
             } else {
                 request.bearer_auth(&self.token)
             };
-            let response = request
-                .send()
-                .await
-                .map_err(|_| "Не удалось связаться с провайдером ИИ.")?;
+            let response = request.send().await.map_err(|error| {
+                if error.is_timeout() {
+                    "Провайдер ИИ не ответил вовремя. Попробуй ещё раз."
+                } else {
+                    "Не удалось связаться с провайдером ИИ."
+                }
+            })?;
             let status = response.status();
             if status == StatusCode::NOT_FOUND && index + 1 < endpoints.len() {
                 continue;
             }
-            if status == StatusCode::PAYMENT_REQUIRED {
-                return Err("Проверь баланс API у провайдера ИИ (HTTP 402).".into());
-            }
             if !status.is_success() {
-                return Err(format!("Провайдер вернул HTTP {}. Проверь ключ API и поддержку изображений у выбранной модели.", status.as_u16()));
+                let message = match status {
+                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+                        "Проверь API-ключ и доступ к модели в настройках."
+                    }
+                    StatusCode::PAYMENT_REQUIRED => "Проверь баланс API у провайдера ИИ.",
+                    StatusCode::BAD_REQUEST
+                    | StatusCode::UNSUPPORTED_MEDIA_TYPE
+                    | StatusCode::UNPROCESSABLE_ENTITY => {
+                        "Проверь, принимает ли выбранная модель изображения."
+                    }
+                    StatusCode::TOO_MANY_REQUESTS => {
+                        "Достигнут лимит запросов провайдера. Попробуй позже."
+                    }
+                    _ => "Не удалось распознать страницу у провайдера ИИ.",
+                };
+                return Err(format!("{message} (HTTP {}).", status.as_u16()));
             }
             let response: Value = response
                 .json()
@@ -246,8 +263,7 @@ mod tests {
                     token: String::new(),
                 },
                 window: "main".into(),
-                page_count: 2,
-                next_page: 1,
+                pages: vec![1, 3].into_iter(),
                 last_used: Instant::now(),
             },
         );
@@ -255,7 +271,8 @@ mod tests {
         assert!(sessions.use_page("approved", "main", 2).is_err());
         assert!(sessions.use_page("approved", "main", 1).is_ok());
         assert!(sessions.use_page("approved", "main", 1).is_err());
-        assert!(sessions.use_page("approved", "main", 2).is_ok());
+        assert!(sessions.use_page("approved", "main", 2).is_err());
+        assert!(sessions.use_page("approved", "main", 3).is_ok());
         assert!(sessions.use_page("approved", "main", 3).is_err());
     }
 }

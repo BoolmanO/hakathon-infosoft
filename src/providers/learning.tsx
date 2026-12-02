@@ -1,17 +1,16 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { createContext, useContext } from "react";
-import type { LessonSourceProvider } from "@/lib/lesson-methodist";
+import type { LessonSourceProvider, LessonStage } from "@/lib/lesson-methodist";
 import type { CoursePlan } from "@/lib/llm";
-import { createMockLearningProvider, mockLearning, type CourseCatalog, type LearningSnapshot } from "./mock/learning";
+import { createMockLearningProvider, type CourseCatalog, type LearningSnapshot } from "./mock/learning";
 import { createPlannedLessons } from "./planned-lessons";
-import type { DiagnosticResponse } from "./diagnostic";
 import type { Answers, CourseInfo, ReviewRating } from "./types";
 
 type Engine = ReturnType<typeof createMockLearningProvider>;
 type PersistedLearning = { revision: number; snapshot: LearningSnapshot };
 type LearningOptions = {
-  catalog?: CourseCatalog;
-  prepareLesson?: (id: string) => Promise<void>;
+  catalog: CourseCatalog;
+  prepareLesson?: (id: string, onStage?: (stage: LessonStage) => void) => Promise<void>;
   prepareExam?: (moduleId: string, variant: number, previousPrompts: string[]) => Promise<void>;
 };
 
@@ -40,6 +39,7 @@ function createLearning(initial: Engine, initialRevision: number | null, options
       if (next === snapshot) return value;
 
       const previousCards = new Map(snapshot.cards.map((card) => [card.id, card]));
+      const nextCardIds = new Set(next.cards.map((card) => card.id));
       const saved = await invoke<boolean>("save_learning", {
         course: engine.getCourse(),
         revision,
@@ -48,6 +48,7 @@ function createLearning(initial: Engine, initialRevision: number | null, options
           skipped: next.skipped.filter((id) => !snapshot.skipped.includes(id)),
           attempts: next.attempts.slice(snapshot.attempts.length),
           cards: next.cards.filter((card) => previousCards.get(card.id) !== card),
+          removedCardIds: snapshot.cards.filter(({ id }) => !nextCardIds.has(id)).map(({ id }) => id),
           reviews: next.reviews.slice(snapshot.reviews.length),
           knowledgeProfile: next.knowledgeProfile !== snapshot.knowledgeProfile ? next.knowledgeProfile : undefined,
         },
@@ -80,12 +81,11 @@ function createLearning(initial: Engine, initialRevision: number | null, options
     getNextLesson: () => engine.getNextLesson(),
     getCurrentLesson: () => engine.getCurrentLesson(),
     getLesson: (id: string) => engine.getLesson(id),
-    async loadLesson(id: string) {
-      await options.prepareLesson?.(id);
+    async loadLesson(id: string, onStage?: (stage: LessonStage) => void) {
+      await options.prepareLesson?.(id, onStage);
       return engine.getLesson(id);
     },
     getAttempts: (id: string) => engine.getAttempts(id),
-    getDiagnostic: () => engine.getDiagnostic(),
     getExam: (moduleId: string) => engine.getExam(moduleId),
     async loadExam(moduleId: string, variant: number) {
       const attempts = engine.getExamAttempts(moduleId);
@@ -96,9 +96,6 @@ function createLearning(initial: Engine, initialRevision: number | null, options
     },
     listDueCards: (now?: Date) => engine.listDueCards(now),
     previewReview: (cardId: string, now?: Date) => engine.previewReview(cardId, now),
-    submitDiagnostic: (answers: Answers, attemptId?: string) => mutate((current) => current.submitDiagnostic(answers, attemptId)),
-    submitAdaptiveDiagnostic: (responses: readonly DiagnosticResponse[], attemptId?: string) =>
-      mutate((current) => current.submitAdaptiveDiagnostic(responses, attemptId)),
     submitQuiz: (lessonId: string, answers: Answers, attemptId?: string) => mutate((current) => current.submitQuiz(lessonId, answers, attemptId)),
     submitExam: (moduleId: string, questionIds: string[], answers: Answers, attemptId?: string) =>
       mutate((current) => current.submitExam(moduleId, answers, attemptId, questionIds)),
@@ -130,13 +127,9 @@ async function openCourse(initial: Engine, options: LearningOptions): Promise<Le
   return createLearning(createMockLearningProvider({ snapshot: latest.snapshot, catalog: options.catalog }), latest.revision, options);
 }
 
-export async function openLearning(): Promise<Learning> {
-  return openCourse(mockLearning, {});
-}
-
 export async function openPlannedLearning(course: CourseInfo, plan?: CoursePlan, getSources?: LessonSourceProvider): Promise<Learning> {
   const options = createPlannedLessons(course, plan, getSources);
-  return openCourse(createMockLearningProvider({ catalog: options.catalog, seedProgress: false }), options);
+  return openCourse(createMockLearningProvider({ catalog: options.catalog }), options);
 }
 
 export const LearningContext = createContext<Learning | null>(null);

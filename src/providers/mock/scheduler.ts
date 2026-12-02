@@ -15,7 +15,6 @@ const scheduler = fsrs(
   }),
 );
 
-
 export function clampLevel(level: number | undefined): number {
   if (!Number.isFinite(level)) return 0;
   return Math.max(0, Math.min(LEVEL_INTERVALS.length - 1, Math.floor(level ?? 0)));
@@ -52,10 +51,7 @@ function nextProgress(schedule: ReviewSchedule, rating: ReviewRating): { level: 
   };
 }
 
-function scheduleFromCard(card: Card, progress: { level: number; easyStreak: number }): ReviewSchedule {
-  const elapsedDays = card.last_review
-    ? Math.max(0, Math.floor((card.due.getTime() - card.last_review.getTime()) / MS_PER_DAY))
-    : 0;
+function scheduleFromCard(card: Card, progress: { level: number; easyStreak: number }, elapsedDays = 0): ReviewSchedule {
   return {
     dueAt: card.due.toISOString(),
     lastReviewAt: card.last_review?.toISOString() ?? null,
@@ -105,7 +101,10 @@ export function nextSchedule(schedule: ReviewSchedule, rating: ReviewRating, now
   const progress = nextProgress(schedule, rating);
   const rawCard = scheduler.next(schedulerInput(schedule), now, rating).card;
   const card = applyInitialEasyCap(rawCard, schedule, rating, now);
-  return scheduleFromCard(card, progress);
+  const elapsedDays = schedule.lastReviewAt
+    ? Math.max(0, Math.floor((now.getTime() - Date.parse(schedule.lastReviewAt)) / MS_PER_DAY))
+    : 0;
+  return scheduleFromCard(card, progress, elapsedDays);
 }
 
 export function previewSchedule(schedule: ReviewSchedule, now: Date) {

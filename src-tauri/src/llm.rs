@@ -20,7 +20,10 @@ pub(super) async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> 
     Ok(pool.clone())
 }
 
-pub(super) async fn settings(pool: &SqlitePool, fast: bool) -> Result<(String, String, String), String> {
+pub(super) async fn settings(
+    pool: &SqlitePool,
+    fast: bool,
+) -> Result<(String, String, String), String> {
     let rows = sqlx::query_as::<_, (String, String)>(
         "SELECT key, value FROM settings WHERE key IN ('base_url', 'model', 'model_fast', 'api_key')",
     )
@@ -100,7 +103,20 @@ pub async fn llm_chat(
         } else {
             request.bearer_auth(&token)
         };
-        let response = request.send().await.map_err(http_error)?;
+        let retry = request.try_clone();
+        let response = request.send().await;
+        let temporary = match &response {
+            Ok(reply) => matches!(reply.status().as_u16(), 429 | 502 | 503 | 504),
+            Err(error) => error.is_connect(),
+        };
+        let response = match (temporary, retry) {
+            (true, Some(retry)) => {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                retry.send().await
+            }
+            _ => response,
+        }
+        .map_err(http_error)?;
 
         let status = response.status();
         if status == reqwest::StatusCode::UNAUTHORIZED {
@@ -139,7 +155,7 @@ pub async fn llm_chat(
         eprintln!("Kerno LLM {status} {endpoint}: {detail}");
         last_error = format!("Провайдер ответил ошибкой {status} по адресу {endpoint}: {detail}");
 
-        // 404 — повод проверить следующий вариант адреса, остальное не повторяем.
+        // При 404 проверяем запасной вариант базового адреса.
         if status != reqwest::StatusCode::NOT_FOUND || index + 1 == candidates.len() {
             break;
         }

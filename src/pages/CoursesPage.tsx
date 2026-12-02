@@ -4,13 +4,13 @@ import {
   useState,
   useSyncExternalStore,
   type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
 } from "react";
-import Plus from "lucide-react/icons/plus";
 import { isTauri } from "@tauri-apps/api/core";
-import { OwlMascot, type OwlPose } from "@/components/OwlMascot";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { loadLlmSettings, normalizeLlmBaseUrl } from "@/lib/llm-settings";
 import { clarifyCourse, planCourse, type CourseQuestion } from "@/lib/llm";
 import {
   attachLibraryBooks,
@@ -31,8 +31,6 @@ import {
   type AppCourse,
 } from "@/providers/courses";
 
-const CARD_POSES: OwlPose[] = ["reading", "thinking", "explains", "idle", "sleeping"];
-
 function moduleLabel(count: number): string {
   if (count === 0) return "Без содержимого";
   const mod10 = count % 10;
@@ -43,6 +41,18 @@ function moduleLabel(count: number): string {
   return `${count} ${word}`;
 }
 
+function keepDialogFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.key !== "Tab") return;
+  const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+    "button:not(:disabled), input:not(:disabled), textarea:not(:disabled)",
+  );
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (!first || event.target !== (event.shiftKey ? first : last)) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first).focus();
+}
+
 function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -50,9 +60,8 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   const [pickedBooks, setPickedBooks] = useState<string[]>([]);
   const [planningStatus, setPlanningStatus] = useState("");
   const [titleError, setTitleError] = useState("");
-  const [descriptionError, setDescriptionError] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);
-  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const libraryTrigger = useRef<HTMLButtonElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const firstAnswerRef = useRef<HTMLTextAreaElement>(null);
 
@@ -92,18 +101,9 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
     event.preventDefault();
     if (busy || step !== "input") return;
 
-    // Если выбраны документы из базы знаний, название и описание не обязательны:
-    // план курса можно построить прямо по содержанию выбранных лекций.
-    const hasSources = pickedBooks.length > 0;
-    const nextTitleError = title.trim() || hasSources ? "" : "Заполните это поле.";
-    const nextDescriptionError = description.trim() || hasSources ? "" : "Заполните это поле.";
-    setTitleError(nextTitleError);
-    setDescriptionError(nextDescriptionError);
-
-    // Оба поля пустые: показываем две отдельные подписи и не пишем общую строку.
-    if (nextTitleError || nextDescriptionError) {
-      if (nextTitleError) titleRef.current?.focus();
-      else descriptionRef.current?.focus();
+    if (!title.trim() && !pickedBooks.length) {
+      setTitleError("Заполни название или выбери документы.");
+      titleRef.current?.focus();
       return;
     }
 
@@ -149,11 +149,13 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         title.trim() || plan.title,
         description.trim() || plan.summary,
         plan,
-        pickedBooks.length ? async (course) => {
-          setPlanningStatus("Подключаем учебники к курсу.");
+        async (course) => {
           await openPlannedLearning(course, plan);
-          await attachLibraryBooks(course.id, pickedBooks);
-        } : undefined,
+          if (pickedBooks.length) {
+            setPlanningStatus("Подключаем учебники к курсу.");
+            await attachLibraryBooks(course.id, pickedBooks);
+          }
+        },
       );
       if (!created) {
         setError("Курс с таким названием уже есть.");
@@ -162,7 +164,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
       }
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось собрать курс.");
+      setError(cause instanceof Error ? cause.message : typeof cause === "string" ? cause : "Не удалось собрать курс.");
       setStep(asked.length ? "clarify" : "input");
     }
   }
@@ -175,7 +177,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
   return (
     <>
       <form
-        className={cn("panel w-full space-y-3 rounded-2xl text-left", step !== "input" && "opacity-60")}
+        className={cn("panel w-full space-y-(--space-12) rounded-16 text-left", step !== "input" && "opacity-60")}
         onSubmit={submit}
         aria-busy={busy}
         onKeyDown={(event) => {
@@ -184,8 +186,11 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
       >
         <h3 className="text-base font-semibold">Новый курс</h3>
         {isTauri() && (
-          <div className="space-y-1">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setLibraryOpen(true)}>
+          <div className="space-y-(--space-3)">
+            <Button type="button" variant="outline" disabled={busy} onClick={(event) => {
+              libraryTrigger.current = event.currentTarget;
+              setLibraryOpen(true);
+            }}>
               Документы из базы знаний
             </Button>
             <p className="text-sm text-muted">
@@ -195,7 +200,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
             </p>
           </div>
         )}
-        <label className="block space-y-1">
+        <label className="block space-y-(--space-3)">
           <span className="text-sm text-muted">Название курса ({pickedBooks.length ? "необязательно" : "обязательно"})</span>
           <input
             ref={titleRef}
@@ -214,26 +219,17 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
             <span id="course-title-error" role="alert" className="block text-sm text-error">{titleError}</span>
           )}
         </label>
-        <label className="block space-y-1">
-          <span className="text-sm text-muted">Чему посвящён курс ({pickedBooks.length ? "необязательно" : "обязательно"})</span>
+        <label className="block space-y-(--space-3)">
+          <span className="text-sm text-muted">Цель обучения (необязательно)</span>
           <textarea
-            ref={descriptionRef}
             className="control w-full min-h-20 resize-y"
             value={description}
             disabled={busy}
-            aria-invalid={descriptionError ? true : undefined}
-            aria-describedby={descriptionError ? "course-description-error" : undefined}
-            onChange={(event) => {
-              setDescription(event.target.value);
-              setDescriptionError("");
-            }}
+            onChange={(event) => setDescription(event.target.value)}
             placeholder="Например, научиться считать производные степенных функций"
           />
-          {descriptionError && (
-            <span id="course-description-error" role="alert" className="block text-sm text-error">{descriptionError}</span>
-          )}
         </label>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-(--space-6)">
           <Button type="submit" disabled={busy}>
             {busy && step === "input" ? "Готовим вопросы…" : "Добавить"}
           </Button>
@@ -243,24 +239,18 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
       </form>
 
       {step === "clarify" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center shade p-(--space-12)">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="course-clarify-title"
-            className="panel max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto text-left"
+            className="panel floating-surface max-h-[85dvh] w-full max-w-lg space-y-(--space-12) overflow-y-auto text-left"
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.preventDefault();
                 backToInput();
               }
-              if (event.key !== "Tab") return;
-              const buttons = event.currentTarget.querySelectorAll("button");
-              const first = firstAnswerRef.current;
-              const last = buttons[buttons.length - 1];
-              if (event.target !== (event.shiftKey ? first : last)) return;
-              event.preventDefault();
-              (event.shiftKey ? last : first)?.focus();
+              keepDialogFocus(event);
             }}
           >
             <h3 id="course-clarify-title" className="text-base font-semibold">Уточним детали курса</h3>
@@ -268,7 +258,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
               Ответы помогут точнее подобрать модули и темы уроков.
             </p>
             {questions.map(({ id, text }, index) => (
-              <label key={id} className="block space-y-1">
+              <label key={id} className="block space-y-(--space-3)">
                 <span className="text-sm font-medium">{index + 1}. {text}</span>
                 <textarea
                   ref={index === 0 ? firstAnswerRef : undefined}
@@ -279,7 +269,7 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
                 />
               </label>
             ))}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-(--space-6)">
               <Button type="button" onClick={() => { void createWithPlan(questions); }}>Создать курс</Button>
               <Button type="button" variant="outline" onClick={() => { void createWithPlan(questions); }}>Пропустить вопросы</Button>
               <Button type="button" variant="outline" onClick={backToInput}>Назад</Button>
@@ -300,13 +290,16 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
             setLibrary((previous) => previous.filter((book) => book.id !== id));
             setPickedBooks((previous) => previous.filter((item) => item !== id));
           }}
-          onClose={() => setLibraryOpen(false)}
+          onClose={() => {
+            setLibraryOpen(false);
+            libraryTrigger.current?.focus();
+          }}
         />
       )}
 
       {step === "planning" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4">
-          <div role="status" className="panel w-full max-w-sm space-y-2 text-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center shade p-(--space-12)">
+          <div role="status" className="panel floating-surface w-full max-w-sm space-y-(--space-6) text-center">
             <p className="text-base font-semibold">Собираем курс…</p>
             <p className="text-sm text-muted">{planningStatus}</p>
           </div>
@@ -370,22 +363,23 @@ function LibraryPickerDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center shade p-(--space-12)">
       <div
         ref={dialogRef}
+        onKeyDown={keepDialogFocus}
         role="dialog"
         aria-modal="true"
         aria-labelledby="library-picker-title"
-        className="panel w-full max-w-md space-y-3 text-left"
+        className="panel floating-surface max-h-[85dvh] w-full max-w-md overflow-y-auto space-y-(--space-12) text-left"
       >
         <h3 id="library-picker-title" className="text-base font-semibold">База знаний</h3>
         <p className="text-sm text-muted">Отметьте документы, которые ИИ учтёт при создании курса.</p>
 
         {books.length ? (
-          <ul className="max-h-64 space-y-1 overflow-y-auto">
+          <ul className="max-h-64 space-y-(--space-3) overflow-y-auto">
             {books.map((book) => (
-              <li key={book.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-2 py-1.5">
-                <label className="flex min-w-0 items-center gap-2 text-sm">
+              <li key={book.id} className="flex items-center justify-between gap-(--space-6) rounded-8 border border-line px-(--space-6) py-(--space-6)">
+                <label className="flex min-w-0 items-center gap-(--space-6) text-sm">
                   <input
                     type="checkbox"
                     checked={picked.includes(book.id)}
@@ -411,7 +405,7 @@ function LibraryPickerDialog({
 
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-(--space-6)">
           <Button
             type="button"
             onClick={onClose}
@@ -466,20 +460,21 @@ function DeleteCourseDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center shade p-(--space-12)"
       onMouseDown={(event) => {
         if (!pending && event.target === event.currentTarget) onCancel();
       }}
     >
       <div
         ref={dialogRef}
+        onKeyDown={keepDialogFocus}
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-course-title"
         aria-describedby="delete-course-description"
-        className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-5 shadow-lg"
+        className="panel floating-surface max-h-[85dvh] w-full max-w-sm space-y-(--space-12) overflow-y-auto"
       >
-        <div className="space-y-1">
+        <div className="space-y-(--space-3)">
           <h2 id="delete-course-title" className="text-lg font-semibold">
             Удалить курс?
           </h2>
@@ -487,13 +482,13 @@ function DeleteCourseDialog({
             Курс «{course.title}», его уроки, прогресс и карточки будут удалены.
           </p>
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-(--space-6)">
           <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
             Отмена
           </Button>
           <Button
             type="button"
-            className="border-error bg-error text-primary-foreground hover:border-error hover:bg-error"
+            className="border-error bg-error text-error-foreground hover:border-error hover:bg-error"
             disabled={pending}
             onClick={() => { void confirm(); }}
           >
@@ -510,8 +505,34 @@ export function CoursesPage(): ReactElement {
   const courses = useSyncExternalStore(subscribeCourses, getCourses);
   const selectedId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
   const [formOpen, setFormOpen] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<AppCourse | null>(null);
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+
+  async function openForm() {
+    setOpenError("");
+    if (!isTauri()) {
+      setOpenError("Создание курсов доступно в приложении Kerno.");
+      return;
+    }
+    setOpening(true);
+    try {
+      const settings = await loadLlmSettings();
+      try {
+        normalizeLlmBaseUrl(settings.baseUrl);
+        if (!settings.model.trim()) throw new Error();
+      } catch {
+        window.location.hash = "#/settings";
+        return;
+      }
+      setFormOpen(true);
+    } catch {
+      setOpenError("Не удалось прочитать настройки провайдера ИИ.");
+    } finally {
+      setOpening(false);
+    }
+  }
 
   function closeForm() {
     setFormOpen(false);
@@ -519,74 +540,60 @@ export function CoursesPage(): ReactElement {
 
   function choose(course: AppCourse) {
     selectCourse(course.id);
-    if (course.moduleCount > 0) window.location.hash = "#/roadmap";
+    window.location.hash = "#/learning";
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-6 text-center">
-      <div className="flex flex-col items-center gap-2">
-        <OwlMascot pose="reading" className="h-36 w-auto drop-shadow-sm" />
-        <div className="space-y-2">
-          <h2 className="page-title">Курсы</h2>
-          <p className="text-sm text-muted">
-            {courses.length === 0
-              ? "Пока нет ни одного курса. Добавьте первый."
-              : "Выберите курс, чтобы продолжить обучение, или добавьте новый."}
-          </p>
-        </div>
-      </div>
+    <div className="flex w-full flex-col gap-(--space-24)">
+      <header className="space-y-(--space-6)">
+        <h1 className="page-title">Курсы</h1>
+        {courses.length === 0 && <p className="text-sm text-muted">Добавьте первый курс.</p>}
+      </header>
 
       {courses.length > 0 && (
-        <ul className="w-full space-y-3 text-left">
-          {courses.map((course, index) => {
+        <ul className="w-full space-y-(--space-12) text-left">
+          {courses.map((course) => {
             const active = course.id === selectedId;
-            const pose = CARD_POSES[index % CARD_POSES.length];
             return (
               <li
                 key={course.id}
                 className={cn(
-                  "panel flex items-start gap-3 rounded-2xl p-4",
-                  active && "border-primary-line bg-primary-soft",
+                  "course-row flex flex-wrap items-start gap-(--space-12) rounded-8 border border-line p-(--space-12) sm:p-(--space-24)",
+                  active && "course-row-active",
                 )}
               >
-                <OwlMascot
-                  pose={pose}
-                  className="h-16 w-16 shrink-0 self-center object-contain"
-                />
                 <button
                   type="button"
                   aria-pressed={active}
-                  className="min-w-0 flex-1 cursor-pointer text-left"
+                  className="group min-w-0 flex-1 cursor-pointer text-left"
                   onClick={() => choose(course)}
                 >
-                  <span className="flex flex-wrap items-center gap-2 font-semibold">
+                  <span className="flex flex-wrap items-center gap-(--space-6) text-lg leading-tight wrap-anywhere group-hover:text-primary">
                     {course.title}
                     {active && (
-                      <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+                      <span className="text-xs font-medium text-primary">
                         Выбран
                       </span>
                     )}
                   </span>
-                  <span className="mt-1 block text-sm text-muted">
+                  <span className="mt-(--space-3) block text-sm text-muted wrap-anywhere">
                     {course.description || "Без описания"}
                   </span>
-                  <span className="mt-1 block text-xs text-secondary">
+                  <span className="mt-(--space-6) block text-xs text-secondary">
                     {moduleLabel(course.moduleCount)}
                   </span>
                 </button>
-                {!course.builtin && (
-                  <button
-                    type="button"
-                    className="shrink-0 cursor-pointer text-xs text-muted underline underline-offset-4 hover:text-ink"
-                    aria-label={`Удалить курс «${course.title}»`}
-                    onClick={(event) => {
-                      deleteTrigger.current = event.currentTarget;
-                      setPendingDelete(course);
-                    }}
-                  >
-                    Удалить
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="shrink-0 cursor-pointer text-xs text-muted underline underline-offset-4 hover:text-ink"
+                  aria-label={`Удалить курс «${course.title}»`}
+                  onClick={(event) => {
+                    deleteTrigger.current = event.currentTarget;
+                    setPendingDelete(course);
+                  }}
+                >
+                  Удалить
+                </button>
               </li>
             );
           })}
@@ -598,14 +605,15 @@ export function CoursesPage(): ReactElement {
       ) : (
         <Button
           type="button"
-          variant="outline"
-          className="w-full rounded-2xl border-dashed py-4 text-base"
-          onClick={() => setFormOpen(true)}
+          className="self-start"
+          disabled={opening}
+          onClick={() => { void openForm(); }}
         >
-          <Plus aria-hidden="true" />
           Добавить курс
         </Button>
       )}
+
+      {openError && <p role="alert" className="text-sm text-error">{openError}</p>}
 
       {pendingDelete && (
         <DeleteCourseDialog

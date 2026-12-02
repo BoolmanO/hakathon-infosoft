@@ -1,4 +1,4 @@
-import { chat, readJson } from "@/lib/llm";
+import { chat, chatStructured, readJson } from "@/lib/llm";
 import type { CourseInfo, LessonMaterial, LessonThesis, LessonTopic, Question } from "@/providers/types";
 
 export interface LessonSource {
@@ -130,35 +130,45 @@ function readShortAnswers(value: unknown): string[] {
     : [answer]))];
 }
 
-export async function generateLesson(context: LessonContext, getSources?: LessonSourceProvider): Promise<LessonMaterial> {
+export type LessonStage = "cache" | "sources" | "writing" | "saving";
+
+export async function generateLesson(
+  context: LessonContext,
+  getSources?: LessonSourceProvider,
+  onStage?: (stage: LessonStage) => void,
+): Promise<LessonMaterial> {
+  if (getSources) onStage?.("sources");
   const sources = (await getSources?.({ courseId: context.course.id, moduleTitle: context.module.title, topic: context.topic }) ?? [])
     .slice(0, 6)
     .map((source) => ({ ...source, text: source.text.slice(0, 1800) }));
-  const raw = await chat([
+  onStage?.("writing");
+  const generated = await chatStructured<LessonMaterial>([
     { role: "system", content: METHODIST },
     { role: "user", content: JSON.stringify({ ...context, sources }) },
-  ]);
-  let data: unknown;
-  try {
-    data = readJson(raw);
-  } catch {
-    throw new Error("Методист вернул урок в неверном формате. Попробуй ещё раз.");
-  }
-  const { format, contentMd, objectives, keyPoints, quiz, theses, sourceIds } = record(data);
-  if (format !== "markdown" && format !== "text") throw new Error("Формат урока не поддерживается.");
-  const rawQuiz = readList(quiz, 3, 5, record);
-  const material = requiredText(contentMd);
-  const goals = readList(objectives, 1, 6, requiredText);
-  const questions = rawQuiz.map((question, index) => readChoice(question, `q${index + 1}`));
-  const cited = new Set(Array.isArray(sourceIds) ? sourceIds.filter((id) => typeof id === "string") : []);
-  return {
-    format,
-    contentMd: material,
-    objectives: goals,
-    quiz: questions,
-    theses: await approveReviewTheses(material, questions, reviewTheses(keyPoints, rawQuiz, theses)),
-    citations: sources.filter(({ id }) => cited.has(id)).map(({ id, filename, page }) => ({ id, filename, page })),
-  };
+  ], (raw) => {
+    let data: unknown;
+    try {
+      data = readJson(raw);
+    } catch {
+      throw new Error("Методист вернул урок в неверном формате. Попробуй ещё раз.");
+    }
+    const { format, contentMd, objectives, keyPoints, quiz, theses, sourceIds } = record(data);
+    if (format !== "markdown" && format !== "text") throw new Error("Формат урока не поддерживается.");
+    const rawQuiz = readList(quiz, 3, 5, record);
+    const material = requiredText(contentMd);
+    const goals = readList(objectives, 1, 6, requiredText);
+    const questions = rawQuiz.map((question, index) => readChoice(question, `q${index + 1}`));
+    const cited = new Set(Array.isArray(sourceIds) ? sourceIds.filter((id) => typeof id === "string") : []);
+    return {
+      format,
+      contentMd: material,
+      objectives: goals,
+      quiz: questions,
+      theses: reviewTheses(keyPoints, rawQuiz, theses),
+      citations: sources.filter(({ id }) => cited.has(id)).map(({ id, filename, page }) => ({ id, filename, page })),
+    };
+  });
+  return { ...generated, theses: await approveReviewTheses(generated.contentMd, generated.quiz, generated.theses) };
 }
 
 interface ModuleExamContext {
@@ -180,38 +190,39 @@ const EXAMINER = [
 ].join(" ");
 
 export async function generateModuleExam(context: ModuleExamContext, variant: number): Promise<Question[]> {
-  const raw = await chat([
+  return chatStructured([
     { role: "system", content: EXAMINER },
     { role: "user", content: JSON.stringify(context) },
-  ]);
-  try {
-    const { questions } = record(readJson(raw));
-    const lessonIds = new Set(context.lessons.map(({ id }) => id));
-    const result = readList(questions, 5, 25, (value, index): Question => {
-      const question = record(value);
-      const lessonId = requiredText(question.lessonId);
-      if (!lessonIds.has(lessonId)) throw new Error("Неизвестный урок контрольной.");
-      const id = `v${variant + 1}:q${index + 1}`;
-      if (question.kind === "choice") return { ...readChoice(question, id), lessonId };
-      if (question.kind !== "short") throw new Error("Неизвестный тип вопроса.");
-      return {
-        id, lessonId, kind: "short",
-        promptMd: requiredText(question.promptMd),
-        explanationMd: requiredText(question.explanationMd),
-        solutionMd: requiredText(question.solutionMd),
-        acceptedAnswers: readShortAnswers(question.acceptedAnswers),
-      };
-    });
-    const covered = new Set(result.map(({ lessonId }) => lessonId));
-    const prompts = new Set(result.map(({ promptMd }) => promptMd));
-    const previous = new Set(context.previousPrompts);
-    if (covered.size < Math.min(lessonIds.size, 25) || prompts.size !== result.length
-      || result.every(({ promptMd }) => previous.has(promptMd))
-      || !result.some(({ kind }) => kind === "choice") || !result.some(({ kind }) => kind === "short")) {
-      throw new Error("Вариант контрольной неполный.");
+  ], (raw) => {
+    try {
+      const { questions } = record(readJson(raw));
+      const lessonIds = new Set(context.lessons.map(({ id }) => id));
+      const result = readList(questions, 5, 25, (value, index): Question => {
+        const question = record(value);
+        const lessonId = requiredText(question.lessonId);
+        if (!lessonIds.has(lessonId)) throw new Error("Неизвестный урок контрольной.");
+        const id = `v${variant + 1}:q${index + 1}`;
+        if (question.kind === "choice") return { ...readChoice(question, id), lessonId };
+        if (question.kind !== "short") throw new Error("Неизвестный тип вопроса.");
+        return {
+          id, lessonId, kind: "short",
+          promptMd: requiredText(question.promptMd),
+          explanationMd: requiredText(question.explanationMd),
+          solutionMd: requiredText(question.solutionMd),
+          acceptedAnswers: readShortAnswers(question.acceptedAnswers),
+        };
+      });
+      const covered = new Set(result.map(({ lessonId }) => lessonId));
+      const prompts = new Set(result.map(({ promptMd }) => promptMd));
+      const previous = new Set(context.previousPrompts);
+      if (covered.size < Math.min(lessonIds.size, 25) || prompts.size !== result.length
+        || result.every(({ promptMd }) => previous.has(promptMd))
+        || !result.some(({ kind }) => kind === "choice") || !result.some(({ kind }) => kind === "short")) {
+        throw new Error("Вариант контрольной неполный.");
+      }
+      return result;
+    } catch {
+      throw new Error("Методист вернул неполный вариант контрольной. Попробуй ещё раз.");
     }
-    return result;
-  } catch {
-    throw new Error("Методист вернул неполный вариант контрольной. Попробуй ещё раз.");
-  }
+  });
 }

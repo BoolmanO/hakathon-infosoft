@@ -125,12 +125,12 @@ function Wire({
 function StateIcon({ state }: { state: TreeState }): ReactElement {
   if (state === "done") return <Check aria-hidden="true" className="size-3.5 shrink-0" />;
   if (state === "locked") return <Lock aria-hidden="true" className="size-3.5 shrink-0" />;
-  return <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />;
+  return <span aria-hidden="true" className="size-1.5 shrink-0 rounded-4 bg-primary" />;
 }
 
 function LessonCard({ leaf, index }: { leaf: TreeLeaf; index: number }): ReactElement {
   const className = cn(
-    "absolute flex items-center gap-2 rounded-lg border px-2.5 shadow-sm transition-colors",
+    "tree-node absolute flex items-center gap-(--space-6) rounded-8 border px-(--space-12) transition-colors",
     cardByState[leaf.state],
   );
   const style = {
@@ -149,10 +149,9 @@ function LessonCard({ leaf, index }: { leaf: TreeLeaf; index: number }): ReactEl
   if (leaf.href && leaf.state !== "locked") {
     return (
       <a
-        className={cn(className, "hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none")}
+        className={cn(className, "hover:brightness-[0.98] focus-visible:underline focus-visible:underline-offset-4")}
         style={style}
         href={leaf.href}
-        title={leaf.title}
       >
         {body}
       </a>
@@ -164,7 +163,6 @@ function LessonCard({ leaf, index }: { leaf: TreeLeaf; index: number }): ReactEl
       className={className}
       style={style}
       aria-disabled={leaf.state === "locked" || undefined}
-      title={leaf.state === "locked" ? "Сначала пройди предыдущие ветки" : leaf.title}
     >
       {body}
     </span>
@@ -179,7 +177,7 @@ function ChapterTree({ chapter, isLast }: { chapter: TreeChapter; isLast: boolea
   const examState = chapter.exam.state;
 
   const examClass = cn(
-    "absolute flex items-center justify-center gap-1.5 rounded-xl border-2 px-3 text-[0.72rem] font-semibold shadow-sm transition-colors",
+    "tree-node absolute flex items-center justify-center gap-(--space-6) rounded-16 border-2 px-(--space-12) text-[0.72rem] font-semibold transition-colors",
     cardByState[examState],
   );
   const examStyle = {
@@ -224,7 +222,7 @@ function ChapterTree({ chapter, isLast }: { chapter: TreeChapter; isLast: boolea
       {/* Овал главы. */}
       <div
         className={cn(
-          "absolute flex flex-col items-center justify-center rounded-full border-2 px-4 text-center shadow-sm",
+          "absolute flex flex-col items-center justify-center rounded-full border-2 px-(--space-12) text-center",
           chapter.cleared
             ? "border-secondary-line bg-secondary-soft text-secondary"
             : chapter.locked
@@ -251,10 +249,10 @@ function ChapterTree({ chapter, isLast }: { chapter: TreeChapter; isLast: boolea
 
       {chapter.exam.href && examState !== "locked" ? (
         <a
-          className={cn(examClass, "hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none")}
+          className={cn(examClass, "hover:brightness-[0.98] focus-visible:underline focus-visible:underline-offset-4")}
           style={examStyle}
           href={chapter.exam.href}
-          title={chapter.exam.title}
+          aria-label={chapter.exam.title}
         >
           {examBody}
         </a>
@@ -263,12 +261,48 @@ function ChapterTree({ chapter, isLast }: { chapter: TreeChapter; isLast: boolea
           className={examClass}
           style={examStyle}
           aria-disabled={examState === "locked" || undefined}
-          title={chapter.exam.title}
+          aria-label={chapter.exam.title}
         >
           {examBody}
         </span>
       )}
     </section>
+  );
+}
+
+function CompactChapter({ chapter }: { chapter: TreeChapter }) {
+  return (
+    <li className="panel space-y-(--space-12)">
+      <div>
+        <h3 className="text-lg leading-tight">{chapter.title}</h3>
+        <p className="mt-(--space-3) text-xs text-muted">
+          Уроки · {chapter.completed} из {chapter.lessons.length}
+        </p>
+      </div>
+      <ul className="space-y-(--space-6) border-l border-line pl-(--space-6)">
+        {[...chapter.lessons, chapter.exam].map((leaf) => {
+          const exam = leaf === chapter.exam;
+          const label = exam ? "Контрольная" : leaf.title;
+          const stateLabel = leaf.state === "done" ? "Пройдено" : leaf.state === "locked" ? "Закрыто" : "Доступно";
+          const content = <><StateIcon state={leaf.state} /><span className="wrap-anywhere">{label}</span></>;
+          const className = cn(
+            "tree-node flex min-h-9 items-center gap-(--space-6) rounded-8 border px-(--space-6) py-(--space-6) text-sm",
+            cardByState[leaf.state],
+          );
+          return (
+            <li key={leaf.id}>
+              {leaf.href && leaf.state !== "locked" ? (
+                <a className={className} href={leaf.href} aria-label={`${label}. ${stateLabel}`}>{content}</a>
+              ) : (
+                <span className={className} aria-disabled="true">
+                  {content}<span className="sr-only">. {exam ? leaf.title : stateLabel}</span>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </li>
   );
 }
 
@@ -278,23 +312,26 @@ export function SkillTree({ chapters }: { chapters: TreeChapter[] }): ReactEleme
   }
 
   return (
-    <div className="space-y-3">
-      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-        <li className="flex items-center gap-1.5">
+    <div className="skill-tree space-y-(--space-12)">
+      <ul className="flex flex-wrap items-center gap-x-(--space-12) gap-y-(--space-3) text-xs text-muted">
+        <li className="flex items-center gap-(--space-6)">
           <span aria-hidden="true" className="size-2.5 rounded-full border border-secondary-line bg-secondary-soft" />
           пройдено
         </li>
-        <li className="flex items-center gap-1.5">
+        <li className="flex items-center gap-(--space-6)">
           <span aria-hidden="true" className="size-2.5 rounded-full border border-primary-line bg-primary-soft" />
           доступно
         </li>
-        <li className="flex items-center gap-1.5">
+        <li className="flex items-center gap-(--space-6)">
           <span aria-hidden="true" className="size-2.5 rounded-full border border-dashed border-control-line bg-fill" />
           закрыто
         </li>
       </ul>
 
-      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+      <ol className="skill-tree-compact space-y-(--space-12)" aria-label="Главы курса">
+        {chapters.map((chapter) => <CompactChapter key={chapter.id} chapter={chapter} />)}
+      </ol>
+      <div className="skill-tree-diagram">
         <div className="mx-auto w-max">
           {chapters.map((chapter, index) => (
             <ChapterTree key={chapter.id} chapter={chapter} isLast={index === chapters.length - 1} />
@@ -317,7 +354,7 @@ export function roadmapToChapters(modules: RoadmapModule[]): TreeChapter[] {
       title: module.title,
       completed: module.completed,
       progress: module.progress,
-      locked: module.completed === 0 && !cleared && module.order > 1,
+      locked: false,
       cleared,
       lessons: module.lessons.map((lesson) => ({
         id: lesson.id,

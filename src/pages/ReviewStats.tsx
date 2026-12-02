@@ -4,7 +4,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { useLearning } from "@/providers/learning";
 
-const MS_PER_DAY = 86_400_000;
 const FORECAST_DAYS = 14;
 const HISTORY_DAYS = 14;
 
@@ -17,17 +16,23 @@ function startOfDay(value: Date) {
   return copy;
 }
 
+function shiftDay(day: Date, offset: number) {
+  const shifted = new Date(day);
+  shifted.setDate(shifted.getDate() + offset);
+  return shifted;
+}
+
 function dayKey(value: Date | number) {
   const date = typeof value === "number" ? new Date(value) : value;
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
 
 const forecastConfig = {
-  cards: { label: "Карточки", color: "var(--color-primary)" },
+  cards: { label: "Карточки", color: "var(--color-tertiary)" },
 } satisfies ChartConfig;
 
 const historyConfig = {
-  reviews: { label: "Повторения", color: "var(--color-primary)" },
+  reviews: { label: "Повторения", color: "var(--color-tertiary)" },
 } satisfies ChartConfig;
 
 function StatTile({ label, value, hint }: { label: string; value: number; hint?: string }) {
@@ -40,14 +45,14 @@ function StatTile({ label, value, hint }: { label: string; value: number; hint?:
   );
 }
 
-export function ReviewStats() {
+export function ReviewStats({ now }: { now: Date }) {
   const learning = useLearning();
-  const now = useMemo(() => new Date(), []);
   const { cards, reviews } = learning.getSnapshot();
 
   const { total, dueNow, overdue, doneToday } = useMemo(() => {
-    const todayStart = startOfDay(now).getTime();
-    const tomorrowStart = todayStart + MS_PER_DAY;
+    const today = startOfDay(now);
+    const todayStart = today.getTime();
+    const tomorrowStart = shiftDay(today, 1).getTime();
 
     const overdueCount = cards.filter(({ schedule }) => Date.parse(schedule.dueAt) < todayStart).length;
     const doneTodayCount = reviews.filter(({ reviewedAt }) => {
@@ -68,7 +73,7 @@ export function ReviewStats() {
     const buckets = new Map<string, number>();
 
     for (let index = 0; index < FORECAST_DAYS; index += 1) {
-      buckets.set(dayKey(todayStart.getTime() + index * MS_PER_DAY), 0);
+      buckets.set(dayKey(shiftDay(todayStart, index)), 0);
     }
 
     for (const { schedule } of cards) {
@@ -79,7 +84,7 @@ export function ReviewStats() {
     }
 
     return [...buckets].map(([key, count], index) => {
-      const date = new Date(todayStart.getTime() + index * MS_PER_DAY);
+      const date = shiftDay(todayStart, index);
       return {
         key,
         label: index === 0 ? "сегодня" : dayLabel.format(date),
@@ -94,7 +99,7 @@ export function ReviewStats() {
     const buckets = new Map<string, number>();
 
     for (let index = HISTORY_DAYS - 1; index >= 0; index -= 1) {
-      buckets.set(dayKey(todayStart.getTime() - index * MS_PER_DAY), 0);
+      buckets.set(dayKey(shiftDay(todayStart, -index)), 0);
     }
 
     for (const { reviewedAt } of reviews) {
@@ -123,7 +128,7 @@ export function ReviewStats() {
         <StatTile label="Повторено сегодня" value={doneToday} />
       </div>
 
-            <Card>
+      <Card>
         <CardHeader>
           <CardTitle>Карточки по дням</CardTitle>
           <CardDescription>
@@ -147,7 +152,7 @@ export function ReviewStats() {
               <Bar
                 dataKey="cards"
                 fill="var(--color-cards)"
-                activeBar={{ fill: "var(--color-review)" }}
+                activeBar={{ fill: "var(--color-tertiary)" }}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={32}
                 isAnimationActive={false}
@@ -158,7 +163,7 @@ export function ReviewStats() {
       </Card>
 
 
-            <Card>
+      <Card>
         <CardHeader>
           <CardTitle>Повторения по дням</CardTitle>
           <CardDescription>Сколько карточек оценено за последние {HISTORY_DAYS} дней</CardDescription>
@@ -179,7 +184,7 @@ export function ReviewStats() {
               <Bar
                 dataKey="reviews"
                 fill="var(--color-reviews)"
-                activeBar={{ fill: "var(--color-review)" }}
+                activeBar={{ fill: "var(--color-tertiary)" }}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={32}
                 isAnimationActive={false}

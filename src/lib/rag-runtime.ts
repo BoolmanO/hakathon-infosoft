@@ -23,12 +23,12 @@ export type ConfirmPdfOcr = (request: OcrDestination & {
 /** Фронтенд показывает вопрос о передаче страниц провайдеру и возвращает решение пользователя. */
 function pdfOcrRequest(confirm?: ConfirmPdfOcr): RequestPdfOcr | undefined {
   if (!confirm) return undefined;
-  return async (filename, pageCount) => {
+  return async (filename, pages) => {
     const destination = await invoke<OcrDestination>("pdf_ocr_destination");
-    if (await confirm({ ...destination, filename, pageCount }) !== true) return null;
+    if (await confirm({ ...destination, filename, pageCount: pages.length }) !== true) return null;
 
     const sessionId = crypto.randomUUID();
-    await invoke<void>("authorize_pdf_ocr", { confirmedDestination: destination, pageCount, sessionId });
+    await invoke<void>("authorize_pdf_ocr", { confirmedDestination: destination, pages, sessionId });
     return {
       recognizePage: (pageNumber, image) => invoke<string>("recognize_pdf_page", { sessionId, pageNumber, image }),
       close: () => invoke<void>("finish_pdf_ocr", { sessionId }),
