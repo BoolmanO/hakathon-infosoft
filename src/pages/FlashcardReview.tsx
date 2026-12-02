@@ -15,6 +15,7 @@ const sources: Record<CardSource, string> = {
 
 const dueDate = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
 
+
 function formatInterval(dueAt: string, now: Date) {
   const minutes = Math.max(1, Math.round((Date.parse(dueAt) - now.getTime()) / 60_000));
   return minutes < 60 ? `${minutes} мин`
@@ -45,6 +46,9 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
   const [reviewed, setReviewed] = useState(0);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  // После оценки карточка не исчезает сразу: пауза показывает назначенный интервал и доигрывает стрик.
+  const [lastOutcome, setLastOutcome] = useState<{ rating: ReviewRating; dueAt: string } | null>(null);
+  const [streakPulse, setStreakPulse] = useState(0);
   const sessionButton = useRef<HTMLButtonElement>(null);
   const completion = useRef<HTMLHeadingElement>(null);
   const focusAfterReview = useRef(false);
@@ -59,6 +63,12 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
   // В старом хранилище карточки могут лежать без полей лестницы — считаем их началом.
   const cardLevel = clampLevel(card?.schedule.level);
   const cardStreak = clampStreak(card?.schedule.easyStreak);
+  // Во время паузы кружок стрика закрашивается с учётом только что поставленной оценки.
+  const pendingFilled = lastOutcome === null
+    ? cardStreak
+    : lastOutcome.rating === 4
+      ? Math.min(cardStreak + 1, EASY_STREAK_TO_LEVEL_UP)
+      : 0;
 
   // Карточка помечается модулем, чтобы было видно, откуда она пришла.
   const moduleTitle = useMemo(() => {
@@ -71,27 +81,55 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
   }, [card, learning]);
 
   async function rate(rating: ReviewRating) {
-    if (!card || !revealed || pending) return;
+    if (!card || !revealed || pending || lastOutcome) return;
+    const promised = intervals.find((item) => item.rating === rating)?.dueAt ?? card.schedule.dueAt;
+    setLastOutcome({ rating, dueAt: promised });
+    if (rating === 4) setStreakPulse((value) => value + 1);
+  }
+
+  async function continueAfterReview() {
+    if (!card || !lastOutcome || pending) return;
     setPending(true);
     try {
-      const updated = await learning.reviewCard(card.id, rating);
       focusAfterReview.current = true;
+      await learning.reviewCard(card.id, lastOutcome.rating);
       setRevealedId(undefined);
+      setLastOutcome(null);
       setReviewed((count) => count + 1);
-
-      const cards = learning.getSnapshot().cards.filter(({ lessonId }) => !lesson || lessonId === lesson.id);
-      const nearestDue = cards.reduce((minDate, item) => {
-        const currentDue = new Date(item.schedule.dueAt);
-        return currentDue.getTime() < minDate.getTime() ? currentDue : minDate;
-      }, new Date(updated.schedule.dueAt));
-
-      setMessage(`Ближайшее повторение · ${dueDate.format(nearestDue)}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Не удалось сохранить оценку.");
     } finally {
       setPending(false);
     }
   }
+
+
+// TEST
+    async function seedUniqueTestCards(count = 15) {
+    const usedQuestions = new Set<number>();
+    const usedAnswers = new Set<number>();
+
+    const nextUniqueThreeDigit = (used: Set<number>) => {
+      let num: number;
+      do {
+        num = Math.floor(100 + Math.random() * 900);
+      } while (used.has(num));
+      used.add(num);
+      return num;
+    };
+
+    for (let i = 1; i <= count; i++) {
+      const qNum = nextUniqueThreeDigit(usedQuestions);
+      const aNum = nextUniqueThreeDigit(usedAnswers);
+      await learning.addCard({
+        lessonId: lesson?.id,
+        frontMd: `Тестовый вопрос №${i}: код **${qNum}**`,
+        backMd: `Ответ: **${aNum}**`,
+      });
+    }
+  }
+// TEST
+
 
 
 
@@ -169,13 +207,25 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                       {" · "}
                       {formatLevelInterval(cardLevel)}
                     </span>
-                    <span className="flex items-center gap-1" aria-label={`Серия «Легко»: ${cardStreak} из ${EASY_STREAK_TO_LEVEL_UP}`}>
-                      {Array.from({ length: EASY_STREAK_TO_LEVEL_UP }, (_, index) => (
-                        <span
-                          key={index}
-                          className={`size-1.5 rounded-full ${index < cardStreak ? "bg-review" : "bg-line"}`}
-                        />
-                      ))}
+                    <span
+                      className="flex items-center gap-1"
+                      aria-label={`Серия «Легко»: ${pendingFilled} из ${EASY_STREAK_TO_LEVEL_UP}`}
+                    >
+                      {Array.from({ length: EASY_STREAK_TO_LEVEL_UP }, (_, index) => {
+                        const filled = index < pendingFilled;
+                        // Кружок, заполненный прямо сейчас, коротко подсвечивается.
+                        const justFilled = filled && index === pendingFilled - 1 && lastOutcome !== null;
+                        return (
+                          <span
+                            key={`back-${index}-${justFilled ? streakPulse : 0}`}
+                            className={`size-2.5 rounded-full border transition-all duration-300 ${
+                              filled
+                                ? "border-review bg-review"
+                                : "border-muted/50 bg-transparent"
+                            } ${justFilled ? "motion-safe:animate-streak-pop" : ""}`}
+                          />
+                        );
+                      })}
                     </span>
                   </div>
                   <div className="mt-3 font-semibold"><Markdown links={false}>{card.frontMd}</Markdown></div>
@@ -188,7 +238,33 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                 </div>
 
                 <div id="card-answer" className={`${faceClassName} rotate-y-180 bg-review-soft`} aria-hidden={!revealed}>
-                  <p className="text-sm text-review">Ответ</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-review">Ответ</p>
+                    <div className="flex items-center gap-2 text-xs text-muted">
+                      <span className="tabular-nums">
+                        Ступень {cardLevel + 1}/{LEVEL_INTERVALS.length} · {formatLevelInterval(cardLevel)}
+                      </span>
+                      <span
+                        className="flex items-center gap-1.5"
+                        aria-label={`Серия «Легко»: ${pendingFilled} из ${EASY_STREAK_TO_LEVEL_UP}`}
+                      >
+                        {Array.from({ length: EASY_STREAK_TO_LEVEL_UP }, (_, index) => {
+                          const filled = index < pendingFilled;
+                          const justFilled = filled && index === pendingFilled - 1 && lastOutcome?.rating === 4;
+                          return (
+                            <span
+                              key={`back-${index}-${justFilled ? streakPulse : 0}`}
+                              className={`size-2.5 rounded-full border transition-all duration-300 ${
+                                filled
+                                  ? "border-review bg-review"
+                                  : "border-muted/50 bg-transparent"
+                              } ${justFilled ? "motion-safe:animate-streak-pop" : ""}`}
+                            />
+                          );
+                        })}
+                      </span>
+                    </div>
+                  </div>
                   <div className="mt-2"><Markdown links={false}>{card.backMd}</Markdown></div>
                   <div className="mt-auto pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>
@@ -215,7 +291,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
           {card.lessonId && (
             <a href={`#/lesson/${card.lessonId}`} className="mt-2 inline-block text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
           )}
-          {revealed && (
+                    {revealed && !lastOutcome && (
             <div
               className="mt-3 grid grid-cols-2 gap-2 motion-safe:animate-ratings-in sm:grid-cols-4"
               role="group"
@@ -235,30 +311,51 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
               ))}
             </div>
           )}
+
+          {lastOutcome && (
+            <div
+              className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-review/35 bg-review-soft px-3.5 py-2.5 text-sm text-review motion-safe:animate-ratings-in"
+              role="status"
+            >
+              <p>
+                {ratings[lastOutcome.rating]} · следующее повторение{" "}
+                <span className="font-semibold">{dueDate.format(new Date(lastOutcome.dueAt))}</span>
+              </p>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => { void continueAfterReview(); }}
+                className="control bg-review text-white hover:opacity-90"
+              >
+                Продолжить
+              </button>
+            </div>
+          )}
+
         </section>
       ) : (
         <section className="panel motion-safe:animate-deck-done" aria-labelledby="completion-title">
           <h2 ref={completion} tabIndex={-1} id="completion-title" className="text-lg font-semibold">
             {completed ? "Сейчас повторять нечего" : "Нет карточек к повторению"}
           </h2>
-          <p className="mt-2 text-sm text-muted">
-            {(() => {
-              const all = learning.getSnapshot().cards.filter(
-                ({ lessonId }) => !lesson || lessonId === lesson.id,
-              );
-              const nearest = all
-                .map((item) => new Date(item.schedule.dueAt))
-                .filter((d) => !Number.isNaN(d.getTime()))
-                .sort((a, b) => a.getTime() - b.getTime())
-                .at(0);
-              return nearest
-                ? `Ближайшее повторение · ${dueDate.format(nearest)}`
-                : "Следующие карточки появятся по расписанию";
-            })()}
-          </p>
+          {!completed && (
+            <p className="mt-2 text-sm text-muted">Следующие карточки появятся по расписанию</p>
+          )}
         </section>
       )}
       <ManualCardForm lessonId={lesson?.id} />
+            <div className="flex flex-wrap items-center gap-2">
+        <ManualCardForm lessonId={lesson?.id} />
+        <button
+          type="button"
+          className="control text-xs text-muted hover:text-ink"
+          onClick={() => { void seedUniqueTestCards(lesson?.id, 15); }}
+        >
+          + 15 тестовых карточек
+        </button>
+      </div>
+
     </div>
+    
   );
 }
