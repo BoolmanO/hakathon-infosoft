@@ -2,7 +2,7 @@ import { parseFile } from "./parser";
 import { saveChunk } from "./storage";
 import type { TransactionalRagDatabase } from "./storage";
 import type { OnImportProgress } from "./progress";
-import type { ParsedChunk } from "./parser";
+import type { ParsedChunk, RequestPdfOcr } from "./parser";
 
 export interface PreparedDocument {
   documentId: string;
@@ -28,7 +28,8 @@ export async function importDocument(
   courseId: string,
   filename: string,
   bytes: Uint8Array,
-  onProgress?: OnImportProgress
+  onProgress?: OnImportProgress,
+  requestOcr?: RequestPdfOcr,
 ): Promise<ImportedDocument> {
   const notify: OnImportProgress = (progress) => {
     try {
@@ -38,7 +39,7 @@ export async function importDocument(
     }
   };
 
-  const chunks = await parseFile(filename, bytes, notify);
+  const chunks = await parseFile(filename, bytes, notify, requestOcr);
 
   if (chunks.length === 0) {
     throw new Error("Файл не содержит текста для импорта");

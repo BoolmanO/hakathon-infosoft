@@ -6,12 +6,35 @@ import { importDocument, type AtomicDocumentStore, type PreparedDocument } from 
 import { createLessonSourceProvider } from "../services/rag/lessonSources";
 import { parseFile } from "../services/rag/parser";
 import { collectPlanningSources, type PlanningSource } from "../services/rag/planningSources";
-import type { ParsedChunk } from "../services/rag/parser";
+import type { ParsedChunk, RequestPdfOcr } from "../services/rag/parser";
 import type { ImportProgress } from "../services/rag/progress";
 
 const database = () => Database.get("sqlite:kerno.db");
 const pendingImports = new Map<string, Promise<void>>();
 const libraryId = "kerno-library";
+
+type OcrDestination = { baseUrl: string; model: string };
+
+export type ConfirmPdfOcr = (request: OcrDestination & {
+  filename: string;
+  pageCount: number;
+}) => boolean | Promise<boolean>;
+
+/** Фронтенд показывает вопрос о передаче страниц провайдеру и возвращает решение пользователя. */
+function pdfOcrRequest(confirm?: ConfirmPdfOcr): RequestPdfOcr | undefined {
+  if (!confirm) return undefined;
+  return async (filename, pageCount) => {
+    const destination = await invoke<OcrDestination>("pdf_ocr_destination");
+    if (await confirm({ ...destination, filename, pageCount }) !== true) return null;
+
+    const sessionId = crypto.randomUUID();
+    await invoke<void>("authorize_pdf_ocr", { confirmedDestination: destination, pageCount, sessionId });
+    return {
+      recognizePage: (pageNumber, image) => invoke<string>("recognize_pdf_page", { sessionId, pageNumber, image }),
+      close: () => invoke<void>("finish_pdf_ocr", { sessionId }),
+    };
+  };
+}
 
 async function configurePdfWorker(filename: string) {
   if (filename.toLowerCase().endsWith(".pdf")) {
@@ -38,6 +61,26 @@ export interface KnowledgeDocument {
   total_chunks: number;
 }
 
+/**
+ * Событие «состав базы знаний изменился».
+ *
+ * Документы удаляются и добавляются из разных мест (окно создания курса,
+ * боковая «База знаний»), поэтому все списки должны узнавать об изменении
+ * сразу, а не ждать следующего запуска приложения.
+ */
+const documentListeners = new Set<() => void>();
+
+export function subscribeDocumentsChanged(listener: () => void) {
+  documentListeners.add(listener);
+  return () => {
+    documentListeners.delete(listener);
+  };
+}
+
+function notifyDocumentsChanged() {
+  for (const listener of documentListeners) listener();
+}
+
 export async function listDocuments(courseId: string): Promise<KnowledgeDocument[]> {
   // При переходе между экранами дождаться импорта, начатого в другом представлении.
   await pendingImports.get(courseId)?.catch(() => undefined);
@@ -57,11 +100,40 @@ export async function listLibraryBooks(): Promise<KnowledgeDocument[]> {
   );
 }
 
+/**
+ * Все имеющиеся документы-лекции, независимо от того, к какому курсу они загружены.
+ * Окно «База знаний» при создании курса должно видеть и общую библиотеку,
+ * и файлы, ранее добавленные в конкретные курсы.
+ */
+export async function listAvailableBooks(): Promise<KnowledgeDocument[]> {
+  // Ждём все начатые импорты, а не только библиотечные: файл мог добавляться
+  // в базу знаний конкретного курса, и до завершения он ещё не в documents.
+  await Promise.all([...pendingImports.values()].map((pending) => pending.catch(() => undefined)));
+  return database().select(
+    `SELECT d.id, d.filename, d.total_chunks
+     FROM documents AS d
+     WHERE d.total_chunks > 0
+     ORDER BY d.filename, d.id`,
+  );
+}
+
 export function importLibraryFiles(
   files: File[],
   onProgress: (progress: ImportProgress, file: File, index: number) => void = () => {},
+  confirmOcr?: ConfirmPdfOcr,
 ): Promise<void> {
-  return importKnowledgeFiles(libraryId, files, onProgress);
+  return importKnowledgeFiles(libraryId, files, onProgress, confirmOcr);
+}
+
+/** Удаление документа из базы знаний: связи, фрагменты и сам документ. */
+export async function deleteDocument(documentId: string): Promise<void> {
+  try {
+    await invoke("delete_rag_document", { documentId });
+  } catch (error) {
+    throw new Error(typeof error === "string" ? error : "Не удалось удалить документ.");
+  }
+  // Сообщаем всем спискам, что документ удалён.
+  notifyDocumentsChanged();
 }
 
 export async function attachLibraryBooks(courseId: string, documentIds: readonly string[]): Promise<void> {
@@ -76,10 +148,10 @@ export async function loadLibraryPlanningSources(documentIds: readonly string[])
   const books = [];
   for (const id of new Set(documentIds)) {
     const [book] = await database().select<{ filename: string }[]>(
-      "SELECT filename FROM documents WHERE id = ? AND course_id = ?",
-      [id, libraryId],
+      "SELECT filename FROM documents WHERE id = ?",
+      [id],
     );
-    if (!book) throw new Error("Выбранный учебник не найден в библиотеке.");
+    if (!book) throw new Error("Выбранный документ не найден в базе знаний.");
     const chunks = await database().select<ParsedChunk[]>(
       `WITH positions AS (
          SELECT id, row_number() OVER (ORDER BY id) AS position, count(*) OVER () AS total
@@ -102,13 +174,18 @@ export async function importKnowledgeFiles(
   courseId: string,
   files: File[],
   onProgress: (progress: ImportProgress, file: File, index: number) => void,
+  confirmOcr?: ConfirmPdfOcr,
 ) {
   if (pendingImports.has(courseId)) throw new Error("В этом курсе уже идёт импорт файлов.");
   const pending = (async () => {
     for (const [index, file] of files.entries()) {
       await configurePdfWorker(file.name);
       const bytes = new Uint8Array(await file.arrayBuffer());
-      await importDocument(documentStore, courseId, file.name, bytes, (progress) => onProgress(progress, file, index));
+      await importDocument(
+        documentStore, courseId, file.name, bytes,
+        (progress) => onProgress(progress, file, index),
+        pdfOcrRequest(confirmOcr),
+      );
     }
   })();
   pendingImports.set(courseId, pending);
@@ -119,20 +196,23 @@ export async function importKnowledgeFiles(
     throw error;
   } finally {
     pendingImports.delete(courseId);
+    // После импорта состав базы знаний изменился.
+    notifyDocumentsChanged();
   }
 }
 
 export type CourseBook = Pick<PreparedDocument, "filename" | "fileType" | "chunks">;
 
-export async function readCourseBook(file: File): Promise<CourseBook> {
+export async function readCourseBook(file: File, confirmOcr?: ConfirmPdfOcr): Promise<CourseBook> {
   try {
     await configurePdfWorker(file.name);
-    const chunks = await parseFile(file.name, new Uint8Array(await file.arrayBuffer()));
+    const chunks = await parseFile(file.name, new Uint8Array(await file.arrayBuffer()), undefined, pdfOcrRequest(confirmOcr));
     if (!chunks.length) throw new Error("В файле нет текста.");
     const fileType = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
     return { filename: file.name, fileType, chunks };
   } catch (error) {
-    throw new Error(`${file.name} — ${error instanceof Error ? error.message : "не удалось прочитать файл."}`);
+    const message = error instanceof Error ? error.message : error;
+    throw new Error(`${file.name} — ${typeof message === "string" ? message : "не удалось прочитать файл."}`);
   }
 }
 

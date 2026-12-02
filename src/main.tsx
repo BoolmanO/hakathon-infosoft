@@ -24,6 +24,8 @@ import { PlannedLessonPage } from "@/pages/PlannedLessonPage";
 import { LearningContext, openLearning, openPlannedLearning, useLearning, type Learning } from "@/providers/learning";
 import { getCourses, getSelectedCourseId, selectCourse, subscribeCourses, type AppCourse } from "@/providers/courses";
 import { Button } from "@/components/ui/button";
+import { OwlMascot, type OwlPose } from "@/components/OwlMascot";
+import { WelcomeScreen } from "@/pages/WelcomeScreen";
 import { RoadmapPage } from "@/pages/RoadmapPage";
 import { ReviewStats } from "@/pages/ReviewStats";
 import { Settings } from "@/pages/Settings";
@@ -42,6 +44,18 @@ const sections = [
 
 const sidebarItemClassName =
   "relative flex min-h-8 items-center justify-center gap-2 rounded-md text-sm text-muted hover:bg-fill hover:text-ink sm:justify-start sm:px-2.5 max-sm:focus-visible:after:absolute max-sm:focus-visible:after:inset-x-3 max-sm:focus-visible:after:bottom-1 max-sm:focus-visible:after:h-0.5 max-sm:focus-visible:after:bg-ink";
+
+/** Своя поза совы для заголовка каждого раздела. */
+const POSE_BY_PAGE: Partial<Record<string, OwlPose>> = {
+  learning: "reading",
+  roadmap: "thinking",
+  lesson: "explains",
+  review: "sleeping",
+  diagnostics: "thinking",
+  knowledge: "reading",
+  settings: "idle",
+  exam: "explains",
+};
 const navLinkClassName = `${sidebarItemClassName} aria-[current=page]:bg-primary-soft aria-[current=page]:font-semibold aria-[current=page]:text-primary`;
 const cardCountFormatter = new Intl.PluralRules("ru");
 const cardForms = { zero: "карточек", one: "карточка", two: "карточки", few: "карточки", many: "карточек", other: "карточек" };
@@ -104,9 +118,11 @@ function Workspace({ planned }: { planned?: AppCourse }) {
   const learning = useLearning();
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
   const [, section, entityId] = route.split("/");
-  const page = section === "knowledge" || section === "settings" || section === "exam" || section === "courses" || section === "stats"
-    ? section
-    : sections.find(({ id }) => id === section)?.id ?? "courses";
+  const page = section === ""
+    ? "welcome"
+    : section === "knowledge" || section === "settings" || section === "exam" || section === "courses" || section === "stats"
+      ? section
+      : sections.find(({ id }) => id === section)?.id ?? "courses";
   const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
   const course = learning.getCourse();
   const roadmapCourse = planned?.plan ? {
@@ -160,6 +176,10 @@ function Workspace({ planned }: { planned?: AppCourse }) {
       window.removeEventListener("drop", preventFileNavigation);
     };
   }, []);
+
+  if (page === "welcome") {
+    return <WelcomeScreen onStart={() => { window.location.hash = "#/courses"; }} />;
+  }
 
   return (
     <div className="grid min-h-dvh grid-cols-[3.5rem_minmax(0,1fr)] sm:grid-cols-[13rem_minmax(0,1fr)]">
@@ -226,7 +246,15 @@ function Workspace({ planned }: { planned?: AppCourse }) {
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
-        {page !== "courses" && <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>}
+        {page !== "courses" && (
+          <div className="mb-5 flex items-center gap-3">
+            <OwlMascot
+              pose={POSE_BY_PAGE[page] ?? "idle"}
+              className="h-12 w-auto shrink-0 drop-shadow-sm"
+            />
+            <h1 className="page-title wrap-break-word">{pageTitle}</h1>
+          </div>
+        )}
         {page === "courses" && <CoursesPage />}
         {page === "learning" && <LearningPage course={course} lesson={currentLesson} hasContent={modules.some(({ lessons }) => lessons.length > 0)} />}
         {page === "roadmap" && <RoadmapPage course={roadmapCourse} modules={modules} />}

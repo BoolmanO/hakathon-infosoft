@@ -30,11 +30,12 @@ export async function pingProvider(): Promise<void> {
 
 const CLARIFY_SYSTEM = [
   "Ты методист, который собирает учебные курсы.",
-  "Задай от 0 до 5 коротких вопросов. Спрашивай только о том, чего нет в описании и что существенно изменит план курса.",
+  "Сначала проверь осмысленность входа. Если название или описание — набор случайных букв, бессвязный текст или не относится к обучению, верни {\"understood\": false, \"reason\": \"краткое пояснение по-русски\"}.",
+  "Если вход осмысленный, задай от 0 до 5 коротких вопросов. Спрашивай только о том, чего нет в описании и что существенно изменит план курса.",
   "Уточняй цель, исходный уровень, нужные разделы или доступное время, если это необходимо для планирования.",
   "Для второстепенных деталей, например контекста примеров, выбери разумный вариант самостоятельно.",
-  "Если описания достаточно, верни {\"questions\": []}.",
-  "Отвечай строго в формате JSON с массивом строк questions.",
+  "Если описания достаточно, верни {\"understood\": true, \"questions\": []}.",
+  "Отвечай строго в формате JSON: {\"understood\": boolean, \"reason\": string, \"questions\": [string]}.",
   "Только русский язык, без markdown и пояснений.",
 ].join(" ");
 
@@ -73,10 +74,105 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {};
 }
 
+const VALIDATE_SYSTEM = [
+  "Ты проверяешь, можно ли по введённым данным составить учебный курс.",
+  "Оцени название и описание курса: это осмысленный текст на естественном языке или случайный набор букв, клавиатурный мусор, набор символов?",
+  "Текст считается нечитаемым, если он не складывается в слова и предложения, состоит из случайных букв, повторов одного символа или не имеет никакого смысла.",
+  "Отвечай строго в формате JSON без markdown: {\"readable\": boolean, \"reason\": string}.",
+  "В reason при readable=false коротко объясни по-русски, что не так, до 12 слов. При readable=true верни пустую строку.",
+].join(" ");
+
+const UNREADABLE_PREFIX = "Не удалось разобрать введённые данные";
+
+export type InputCheck = { readable: boolean; reason: string };
+
+/** Быстрая локальная проверка: отсекает явный мусор без обращения к провайдеру. */
+export function localReadabilityCheck(text: string): InputCheck | null {
+  const clean = text.trim();
+  if (!clean) return { readable: false, reason: "текст пустой" };
+
+  const lower = clean.toLowerCase();
+  const letters = [...lower].filter((ch) => /\p{L}/u.test(ch));
+  if (letters.length === 0) {
+    return { readable: false, reason: "нет ни одного слова, только цифры или символы" };
+  }
+
+  // Повтор одного и того же символа: «ааааа», «ффффф».
+  if (/^(\p{L})\1{3,}$/u.test(lower)) {
+    return { readable: false, reason: "повтор одного и того же символа" };
+  }
+
+  const words = lower.split(/[^\p{L}]+/u).filter(Boolean);
+  if (words.length === 1 && words[0].length < 2) {
+    return { readable: false, reason: "слишком короткий ввод" };
+  }
+
+  return null;
+}
+
+/**
+ * Проверка осмысленности названия и описания курса.
+ *
+ * Решение принимает ИИ; если провайдер недоступен, работает только локальная
+ * эвристика, чтобы не блокировать создание курса полностью.
+ */
+export async function validateCourseInput(title: string, description: string): Promise<void> {
+  // Если не заполнено ни одно поле, проверку осмысленности не запускаем.
+  if (!title.trim() && !description.trim()) return;
+  await validateFreeText(`${title}\n${description}`, {
+    context: `Название: ${title}\nОписание (чему посвящён): ${description}`,
+    fallbackHint: "Опишите, чему посвящён курс, обычным предложением.",
+  });
+}
+
+/**
+ * Универсальная проверка свободного ввода перед обращением к ИИ по существу.
+ *
+ * Ответ на занятие и описание курса проверяются одинаково: сначала грубый мусор
+ * отсекается локально, затем ИИ решает, можно ли разобрать текст.
+ */
+export async function validateFreeText(
+  text: string,
+  options: { context?: string; fallbackHint?: string } = {},
+): Promise<void> {
+  // Пустое поле — это не мусор: о незаполненности сообщает сама форма.
+  if (!text.trim()) return;
+
+  const local = localReadabilityCheck(text);
+  const hint = options.fallbackHint ?? "Опишите ответ обычным предложением.";
+  const payload = options.context ?? text;
+
+  let check: InputCheck | null = null;
+  try {
+    const raw = await chat([
+      { role: "system", content: VALIDATE_SYSTEM },
+      { role: "user", content: payload },
+    ], "fast");
+    const parsed = readJson(raw) as { readable?: unknown; reason?: unknown } | null;
+    if (parsed && typeof parsed.readable === "boolean") {
+      check = { readable: parsed.readable, reason: str(parsed.reason) };
+    }
+  } catch {
+    // Провайдер недоступен: мусор всё равно отсекаем локально, остальное не блокируем.
+    if (local) {
+      throw new Error(`${UNREADABLE_PREFIX}: ${local.reason}. ${hint}`);
+    }
+    return;
+  }
+
+  const verdict = check ?? local;
+  if (!verdict || verdict.readable) return;
+
+  const reason = verdict.reason || local?.reason || "текст не похож на осмысленный ответ";
+  throw new Error(`${UNREADABLE_PREFIX}: ${reason}. ${hint}`);
+}
+
 export type CourseQuestion = { id: string; text: string };
 
 /** До пяти уточняющих вопросов по введённым названию и описанию. */
 export async function clarifyCourse(title: string, description: string): Promise<CourseQuestion[]> {
+  // Сначала убеждаемся, что ввод можно разобрать, и только потом идём за вопросами.
+  await validateCourseInput(title, description);
   const raw = await chat([
     { role: "system", content: CLARIFY_SYSTEM },
     { role: "user", content: `Название: ${title}\nОписание (чему посвящён): ${description}` },

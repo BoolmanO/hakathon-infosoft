@@ -34,20 +34,60 @@ async fn link_books(
     }
 
     for id in document_ids {
-        let is_library_book: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM documents WHERE id = ? AND course_id = ?)",
+        // Документ может лежать как в общей библиотеке, так и в другом курсе:
+        // при создании курса человек выбирает из всех имеющихся лекций.
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM documents WHERE id = ?)",
         )
         .bind(id)
-        .bind(LIBRARY_ID)
         .fetch_one(&mut *tx)
         .await
         .map_err(storage_error)?;
-        if !is_library_book {
-            return Err("Выбранный учебник не найден в библиотеке.".into());
+        if !exists {
+            return Err("Выбранный документ не найден в базе знаний.".into());
         }
         sqlx::query("INSERT INTO course_documents (course_id, document_id) VALUES (?, ?) ON CONFLICT DO NOTHING")
             .bind(course_id).bind(id).execute(&mut *tx).await.map_err(storage_error)?;
     }
+    tx.commit().await.map_err(storage_error)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_rag_document(
+    databases: State<'_, DbInstances>,
+    document_id: String,
+) -> Result<(), String> {
+    let pool = crate::learning::pool(&databases).await?;
+    delete_document(&pool, &document_id).await
+}
+
+async fn delete_document(pool: &SqlitePool, document_id: &str) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(storage_error)?;
+
+    // Связи с курсами убираем первыми, затем фрагменты (триггеры чистят FTS),
+    // и в конце саму запись документа.
+    sqlx::query("DELETE FROM course_documents WHERE document_id = ?")
+        .bind(document_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(storage_error)?;
+    sqlx::query("DELETE FROM document_chunks WHERE document_id = ?")
+        .bind(document_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(storage_error)?;
+    let removed = sqlx::query("DELETE FROM documents WHERE id = ?")
+        .bind(document_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(storage_error)?
+        .rows_affected();
+
+    if removed == 0 {
+        return Err("Документ не найден — возможно, его уже удалили.".into());
+    }
+
     tx.commit().await.map_err(storage_error)?;
     Ok(())
 }

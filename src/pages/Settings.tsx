@@ -6,7 +6,6 @@ import { loadLlmSettings, normalizeLlmBaseUrl, saveLlmSettings } from "@/lib/llm
 export function Settings() {
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
-  const [fastModel, setFastModel] = useState("");
   const [token, setToken] = useState("");
   const [tokenEdited, setTokenEdited] = useState(false);
   const [savedBaseUrl, setSavedBaseUrl] = useState("");
@@ -42,7 +41,6 @@ export function Settings() {
         setBaseUrl(settings.baseUrl);
         setSavedBaseUrl(settings.baseUrl);
         setModel(settings.model);
-        setFastModel(settings.fastModel);
         setHasToken(settings.hasToken);
         // Сохранённый токен сразу показываем в поле, но под звёздочками.
         setToken(settings.token);
@@ -81,7 +79,7 @@ export function Settings() {
 
     setBusy(true);
     try {
-      await saveLlmSettings(normalizedUrl, trimmedModel, nextToken, fastModel.trim());
+      await saveLlmSettings(normalizedUrl, trimmedModel, nextToken);
       const stillHasToken = Boolean(nextToken || (nextToken === null && hasToken && normalizedUrl === savedBaseUrl));
       setHasToken(stillHasToken);
       setSavedBaseUrl(normalizedUrl);
@@ -116,13 +114,6 @@ export function Settings() {
               spellCheck={false}
               required
             />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="llm-fast-model">Быстрая модель для поиска по учебникам</label>
-            <Input id="llm-fast-model" value={fastModel} onChange={(event) => setFastModel(event.target.value)}
-              autoComplete="off" spellCheck={false} aria-describedby="llm-fast-model-hint" />
-            <p id="llm-fast-model-hint" className="text-xs text-muted">Необязательно. Если поле пустое, используется основная модель.</p>
           </div>
 
           <div className="space-y-1.5">
