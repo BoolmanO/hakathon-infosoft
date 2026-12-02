@@ -1,17 +1,58 @@
 import { createEmptyCard, fsrs, generatorParameters, type Card, type CardInput } from "ts-fsrs";
 import type { ReviewRating, ReviewSchedule } from "../types";
 
+const MS_PER_DAY = 86_400_000;
+
+export const LEVEL_INTERVALS = [1, 4, 12, 30, 60, 120, 240, 365] as const;
+export const EASY_STREAK_TO_LEVEL_UP = 3;
+
 const scheduler = fsrs(
   generatorParameters({
     enable_fuzz: false,
     enable_short_term: true,
-    learning_steps: ["25m", "1d"],
-    relearning_steps: ["25m"],
+    learning_steps: ["15m", "12h"],
+    relearning_steps: ["15m"],
   }),
 );
 
-function scheduleFromCard(card: Card): ReviewSchedule {
-  const MS_PER_DAY = 86_400_000;
+
+export function clampLevel(level: number | undefined): number {
+  if (!Number.isFinite(level)) return 0;
+  return Math.max(0, Math.min(LEVEL_INTERVALS.length - 1, Math.floor(level ?? 0)));
+}
+
+export function clampStreak(streak: number | undefined): number {
+  if (!Number.isFinite(streak)) return 0;
+  return Math.max(0, Math.min(EASY_STREAK_TO_LEVEL_UP, Math.floor(streak ?? 0)));
+}
+
+export function formatLevelInterval(level: number): string {
+  const days = LEVEL_INTERVALS[clampLevel(level)];
+  return days === 1 ? "1 день" : `${days} дн.`;
+}
+
+function nextProgress(schedule: ReviewSchedule, rating: ReviewRating): { level: number; easyStreak: number } {
+  const currentLevel = clampLevel(schedule.level);
+  const currentStreak = clampStreak(schedule.easyStreak);
+
+  if (rating === 4) {
+    const nextStreak = currentStreak + 1;
+    if (nextStreak >= EASY_STREAK_TO_LEVEL_UP) {
+      return {
+        level: Math.min(LEVEL_INTERVALS.length - 1, currentLevel + 1),
+        easyStreak: 0,
+      };
+    }
+    return { level: currentLevel, easyStreak: nextStreak };
+  }
+
+  return {
+    level: rating === 1 ? Math.max(0, currentLevel - 1) : currentLevel,
+    easyStreak: 0,
+  };
+}
+
+function scheduleFromCard(card: Card, progress: { level: number; easyStreak: number }): ReviewSchedule {
   const elapsedDays = card.last_review
     ? Math.max(0, Math.floor((card.due.getTime() - card.last_review.getTime()) / MS_PER_DAY))
     : 0;
@@ -26,6 +67,8 @@ function scheduleFromCard(card: Card): ReviewSchedule {
     reps: card.reps,
     lapses: card.lapses,
     state: card.state,
+    level: progress.level,
+    easyStreak: progress.easyStreak,
   };
 }
 
@@ -43,20 +86,36 @@ function schedulerInput(schedule: ReviewSchedule): CardInput {
   };
 }
 
-
-export function newSchedule(now: Date) {
-  return scheduleFromCard(createEmptyCard(now));
+export function newSchedule(now: Date): ReviewSchedule {
+  return scheduleFromCard(createEmptyCard(now), { level: 0, easyStreak: 0 });
 }
 
-export function nextSchedule(schedule: ReviewSchedule, rating: ReviewRating, now: Date) {
-  return scheduleFromCard(scheduler.next(schedulerInput(schedule), now, rating).card);
+function applyInitialEasyCap(card: Card, schedule: ReviewSchedule, rating: ReviewRating, now: Date): Card {
+  if (rating === 4 && schedule.reps === 0) {
+    return {
+      ...card,
+      due: new Date(now.getTime() + 2 * MS_PER_DAY),
+      scheduled_days: 2,
+    };
+  }
+  return card;
+}
+
+export function nextSchedule(schedule: ReviewSchedule, rating: ReviewRating, now: Date): ReviewSchedule {
+  const progress = nextProgress(schedule, rating);
+  const rawCard = scheduler.next(schedulerInput(schedule), now, rating).card;
+  const card = applyInitialEasyCap(rawCard, schedule, rating, now);
+  return scheduleFromCard(card, progress);
 }
 
 export function previewSchedule(schedule: ReviewSchedule, now: Date) {
   const preview = scheduler.repeat(schedulerInput(schedule), now);
-  return ([1, 2, 3, 4] as const).map((rating) => ({
-    rating,
-    dueAt: preview[rating].card.due.toISOString(),
-    scheduledDays: preview[rating].card.scheduled_days,
-  }));
+  return ([1, 2, 3, 4] as const).map((rating) => {
+    const card = applyInitialEasyCap(preview[rating].card, schedule, rating, now);
+    return {
+      rating,
+      dueAt: card.due.toISOString(),
+      scheduledDays: card.scheduled_days,
+    };
+  });
 }

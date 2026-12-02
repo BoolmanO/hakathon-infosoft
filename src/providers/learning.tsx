@@ -103,6 +103,9 @@ function createLearning(initial: Engine, initialRevision: number | null, options
     submitExam: (moduleId: string, questionIds: string[], answers: Answers, attemptId?: string) =>
       mutate((current) => current.submitExam(moduleId, answers, attemptId, questionIds)),
     addCard: (draft: Parameters<Engine["addCard"]>[0]) => mutate((current) => current.addCard(draft)),
+    updateCard: (cardId: string, draft: Parameters<Engine["updateCard"]>[1]) =>
+      mutate((current) => current.updateCard(cardId, draft)),
+    deleteCard: (cardId: string) => mutate((current) => current.deleteCard(cardId)),
     reviewCard: (cardId: string, rating: ReviewRating) => mutate((current) => current.reviewCard(cardId, rating)),
   };
 }
