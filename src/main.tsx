@@ -1,5 +1,6 @@
 import BookOpen from "lucide-react/icons/book-open";
 import CalendarDays from "lucide-react/icons/calendar-days";
+import ChartColumn from "lucide-react/icons/chart-column";
 import FolderOpen from "lucide-react/icons/folder-open";
 import GraduationCap from "lucide-react/icons/graduation-cap";
 import ListChecks from "lucide-react/icons/list-checks";
@@ -12,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import { CurrentModule } from "@/components/CurrentModule";
 import { KnowledgeBase } from "@/components/KnowledgeBase";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AllReviews } from "@/pages/AllReviews";
 import { CoursesPage } from "@/pages/CoursesPage";
 import { DiagnosticsPage } from "@/pages/DiagnosticsPage";
 import { FlashcardReviewPage } from "@/pages/FlashcardReview";
@@ -25,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { OwlMascot, type OwlPose } from "@/components/OwlMascot";
 import { WelcomeScreen } from "@/pages/WelcomeScreen";
 import { RoadmapPage } from "@/pages/RoadmapPage";
+import { ReviewStats } from "@/pages/ReviewStats";
 import { Settings } from "@/pages/Settings";
 import { getLessonSources } from "@/lib/rag-runtime";
 import "./styles.css";
@@ -35,6 +38,7 @@ const sections = [
   { id: "roadmap", href: "#/roadmap", label: "Курс", Icon: Map, iconColor: "text-library" },
   { id: "lesson", href: "#/lesson", label: "Урок", Icon: BookOpen, iconColor: "text-lesson" },
   { id: "review", href: "#/review", label: "Повторение", Icon: Repeat, iconColor: "text-review" },
+  { id: "all-reviews", href: "#/all-reviews", label: "Все повторения", Icon: Layers, iconColor: "text-review" },
   { id: "diagnostics", href: "#/diagnostics", label: "Диагностика", Icon: ListChecks, iconColor: "text-primary" },
 ] as const;
 
@@ -116,7 +120,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
   const [, section, entityId] = route.split("/");
   const page = section === ""
     ? "welcome"
-    : section === "knowledge" || section === "settings" || section === "exam" || section === "courses"
+    : section === "knowledge" || section === "settings" || section === "exam" || section === "courses" || section === "stats"
       ? section
       : sections.find(({ id }) => id === section)?.id ?? "courses";
   const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
@@ -137,6 +141,8 @@ function Workspace({ planned }: { planned?: AppCourse }) {
   const today = `${dueCards} ${cardForms[cardCountFormatter.select(dueCards)]}`;
   const pageTitle = page === "courses" ? "Курсы"
     : page === "review" ? "Карточки повторения"
+    : page === "stats" ? "Статистика повторения"
+    : page === "all-reviews" ? "Все повторения"
     : page === "knowledge" ? "База знаний"
     : page === "settings" ? "Настройки"
     : page === "exam" ? "Контрольная"
@@ -222,9 +228,14 @@ function Workspace({ planned }: { planned?: AppCourse }) {
             <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-review" />
             <span aria-hidden="true" className="text-xs font-semibold text-review tabular-nums sm:hidden">{dueCards}</span>
             <span className="hidden leading-tight sm:block">
-              <span className="block text-xs">Сегодня</span>
+              <span className="block text-xs">Ждут повтора</span>
               <span className="block text-xs font-semibold text-review tabular-nums">{today}</span>
             </span>
+          </a>
+          <a className={sidebarItemClassName} href="#/stats" aria-label="Статистика карточек по дням">
+            <ChartColumn aria-hidden="true" className="size-4 shrink-0 text-review" />
+            <span className="hidden leading-tight sm:block">Статистика</span>
+            <span className="sr-only sm:hidden">Статистика</span>
           </a>
           <ThemeToggle className={`${sidebarItemClassName} w-full`} />
           <a className={navLinkClassName} href="#/settings" aria-current={page === "settings" ? "page" : undefined}>
@@ -259,6 +270,8 @@ function Workspace({ planned }: { planned?: AppCourse }) {
           queue={reviewLesson ? queue.filter(({ lessonId }) => lessonId === reviewLesson.id) : queue}
           lesson={reviewLesson}
         />}
+        {page === "all-reviews" && <AllReviews />}
+        {page === "stats" && <ReviewStats />}
         {page === "diagnostics" && (planned ? <p className="panel text-sm">Диагностика доступна во встроенном курсе Python.</p> : <DiagnosticsPage />)}
         {page === "settings" && <Settings />}
         {page === "knowledge" && (

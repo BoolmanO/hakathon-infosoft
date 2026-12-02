@@ -360,6 +360,23 @@ export function createMockLearningProvider({
       return card;
     },
     listCards: () => state.cards.slice(),
+    updateCard(cardId: string, draft: CardDraft) {
+      const card = findCard(cardId);
+      const frontMd = draft.frontMd.trim();
+      const backMd = draft.backMd.trim();
+      if (!frontMd || !backMd) throw new Error("Заполни вопрос и ответ.");
+      const updated = { ...card, frontMd, backMd, lessonId: draft.lessonId ?? card.lessonId };
+      commit({ ...state, cards: state.cards.map((item) => item.id === cardId ? updated : item) });
+      return updated;
+    },
+    deleteCard(cardId: string) {
+      findCard(cardId);
+      commit({
+        ...state,
+        cards: state.cards.filter((item) => item.id !== cardId),
+        reviews: state.reviews.filter((entry) => entry.cardId !== cardId),
+      });
+    },
     listDueCards(now = clock()) {
       return state.cards
         .filter(({ schedule }) => Date.parse(schedule.dueAt) <= now.getTime())

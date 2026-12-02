@@ -38,6 +38,12 @@ fn main() {
             sql: include_str!("../migrations/0004_shared_library.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 5,
+            description: "persist card review ladder",
+            sql: include_str!("../migrations/0005_card_ladder.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
