@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import { CurrentModule } from "@/components/CurrentModule";
 import { KnowledgeBase } from "@/components/KnowledgeBase";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AllReviews } from "@/pages/AllReviews";
 import { CoursesPage } from "@/pages/CoursesPage";
 import { DiagnosticsPage } from "@/pages/DiagnosticsPage";
 import { FlashcardReviewPage } from "@/pages/FlashcardReview";
@@ -35,6 +36,7 @@ const sections = [
   { id: "roadmap", href: "#/roadmap", label: "Курс", Icon: Map, iconColor: "text-library" },
   { id: "lesson", href: "#/lesson", label: "Урок", Icon: BookOpen, iconColor: "text-lesson" },
   { id: "review", href: "#/review", label: "Повторение", Icon: Repeat, iconColor: "text-review" },
+  { id: "all-reviews", href: "#/all-reviews", label: "Все повторения", Icon: Layers, iconColor: "text-review" },
   { id: "diagnostics", href: "#/diagnostics", label: "Диагностика", Icon: ListChecks, iconColor: "text-primary" },
 ] as const;
 
@@ -124,6 +126,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
   const pageTitle = page === "courses" ? "Курсы"
     : page === "review" ? "Карточки повторения"
     : page === "stats" ? "Статистика повторения"
+    : page === "all-reviews" ? "Все повторения"
     : page === "knowledge" ? "База знаний"
     : page === "settings" ? "Настройки"
     : page === "exam" ? "Контрольная"
@@ -239,6 +242,7 @@ function Workspace({ planned }: { planned?: AppCourse }) {
           queue={reviewLesson ? queue.filter(({ lessonId }) => lessonId === reviewLesson.id) : queue}
           lesson={reviewLesson}
         />}
+        {page === "all-reviews" && <AllReviews />}
         {page === "stats" && <ReviewStats />}
         {page === "diagnostics" && (planned ? <p className="panel text-sm">Диагностика доступна во встроенном курсе Python.</p> : <DiagnosticsPage />)}
         {page === "settings" && <Settings />}
