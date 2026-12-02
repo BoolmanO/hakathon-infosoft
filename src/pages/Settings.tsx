@@ -7,6 +7,7 @@ export function Settings() {
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
   const [token, setToken] = useState("");
+  const [tokenEdited, setTokenEdited] = useState(false);
   const [savedBaseUrl, setSavedBaseUrl] = useState("");
   const [hasToken, setHasToken] = useState(false);
   const [removeToken, setRemoveToken] = useState(false);
@@ -74,18 +75,19 @@ export function Settings() {
     }
 
     const enteredToken = token.trim();
-    const nextToken = enteredToken || (removeToken ? "" : null);
+    const nextToken = tokenEdited && enteredToken ? enteredToken : removeToken ? "" : null;
 
     setBusy(true);
     try {
       await saveLlmSettings(normalizedUrl, trimmedModel, nextToken);
-      const stillHasToken = Boolean(enteredToken || (!removeToken && hasToken && normalizedUrl === savedBaseUrl));
+      const stillHasToken = Boolean(nextToken || (nextToken === null && hasToken && normalizedUrl === savedBaseUrl));
       setHasToken(stillHasToken);
       setSavedBaseUrl(normalizedUrl);
       setBaseUrl(normalizedUrl);
       setModel(trimmedModel);
-      // Токен не стираем: оставляем его в поле, маскируя звёздочками.
-      if (removeToken) setToken("");
+      if (!stillHasToken) setToken("");
+      if (nextToken) setToken(nextToken);
+      setTokenEdited(false);
       setRemoveToken(false);
       setTokenVisible(false);
       setStatus("Настройки сохранены.");
@@ -139,7 +141,7 @@ export function Settings() {
                 type={tokenVisible ? "text" : "password"}
                 className="min-w-0 flex-1"
                 value={token}
-                onChange={(event) => { setToken(event.target.value); setRemoveToken(false); }}
+                onChange={(event) => { setToken(event.target.value); setTokenEdited(true); setRemoveToken(false); }}
                 placeholder={hasToken && !removeToken ? "Токен сохранён" : undefined}
                 aria-describedby="llm-token-hint"
                 autoComplete="off"

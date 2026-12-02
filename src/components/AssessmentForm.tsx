@@ -1,16 +1,18 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { AssessmentQuestion } from "@/components/AssessmentQuestion";
 import { Markdown } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { Answers, AssessmentResult, AssessmentView } from "@/providers/types";
 
 type AssessmentFormProps = {
   assessment: AssessmentView;
   previous?: AssessmentResult;
+  reviewHref?: string;
+  onRetry?: () => void;
   onSubmit: (answers: Answers, attemptId: string) => Promise<AssessmentResult>;
 };
 
-export function AssessmentForm({ assessment, previous, onSubmit }: AssessmentFormProps): ReactElement {
+export function AssessmentForm({ assessment, previous, reviewHref = "#/review", onRetry, onSubmit }: AssessmentFormProps): ReactElement {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
@@ -55,7 +57,7 @@ export function AssessmentForm({ assessment, previous, onSubmit }: AssessmentFor
             {result.percent}% · {result.passed ? "Зачёт" : "Ниже порога"} ({assessment.passingPercent}%)
           </p>
           {result.addedCardIds.length > 0 && (
-            <a href="#/review" className="text-sm text-review underline underline-offset-4">
+            <a href={reviewHref} className="text-sm text-review underline underline-offset-4">
               К повторению · добавлено карточек {result.addedCardIds.length}
             </a>
           )}
@@ -82,48 +84,25 @@ export function AssessmentForm({ assessment, previous, onSubmit }: AssessmentFor
             ))}
           </ol>
           <Button type="button" variant="outline" onClick={() => {
+            if (onRetry) {
+              onRetry();
+              return;
+            }
             setAnswers({});
             attemptId.current = undefined;
             moveFocus.current = true;
             setResult(undefined);
           }}>
-            Попробовать ещё раз
+            {onRetry ? "Новый вариант" : "Попробовать ещё раз"}
           </Button>
         </>
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-muted">Порог зачёта {assessment.passingPercent}%</p>
-          {assessment.questions.map((question, index) => {
-            const promptId = `${id}-question-${index}`;
-            return (
-              <div className="min-w-0 space-y-2" key={question.id}>
-                <div id={promptId}><Markdown links={false}>{question.promptMd}</Markdown></div>
-                {question.kind === "short" ? (
-                  <Input aria-labelledby={promptId} value={answers[question.id] ?? ""}
-                    onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })} />
-                ) : (
-                  <div role="radiogroup" aria-labelledby={promptId} className="space-y-2">
-                    {question.options.map((option) => {
-                      const optionId = `${promptId}-${option.id}`;
-                      return (
-                        <div key={option.id} className="relative flex items-start gap-2 rounded-md border border-line px-3 py-2 has-checked:border-primary-line has-checked:bg-primary-soft">
-                          <input id={optionId} aria-labelledby={`${optionId}-text`} className="peer mt-1 focus-visible:outline-none"
-                            type="radio" name={promptId} value={option.id} checked={answers[question.id] === option.id}
-                            onChange={() => setAnswers({ ...answers, [question.id]: option.id })} />
-                          <label htmlFor={optionId} className="absolute inset-0 cursor-pointer">
-                            <span className="sr-only">{option.labelMd}</span>
-                          </label>
-                          <div id={`${optionId}-text`} className="min-w-0 peer-focus-visible:underline peer-focus-visible:underline-offset-4">
-                            <Markdown links={false}>{option.labelMd}</Markdown>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {assessment.questions.map((question) => (
+            <AssessmentQuestion key={question.id} question={question} answer={answers[question.id] ?? ""}
+              onAnswer={(answer) => setAnswers((current) => ({ ...current, [question.id]: answer }))} />
+          ))}
           <Button type="submit" disabled={pending}>{pending ? "Сохраняем…" : "Проверить ответы"}</Button>
           {error && <p className="text-sm text-review" role="alert">{error}</p>}
         </form>

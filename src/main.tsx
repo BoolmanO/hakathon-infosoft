@@ -7,8 +7,6 @@ import Layers from "lucide-react/icons/layers";
 import Map from "lucide-react/icons/map";
 import Repeat from "lucide-react/icons/repeat";
 import SettingsIcon from "lucide-react/icons/settings";
-import PanelLeftClose from "lucide-react/icons/panel-left-close";
-import PanelLeftOpen from "lucide-react/icons/panel-left-open";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { CurrentModule } from "@/components/CurrentModule";
@@ -20,13 +18,15 @@ import { FlashcardReviewPage } from "@/pages/FlashcardReview";
 import { LearningPage } from "@/pages/LearningPage";
 import { LessonPage } from "@/pages/LessonPage";
 import { ModuleExam } from "@/pages/ModuleExam";
-import { LearningContext, openLearning, useLearning } from "@/providers/learning";
-import { getCourses, getSelectedCourseId, subscribeCourses } from "@/providers/courses";
+import { PlannedLessonPage } from "@/pages/PlannedLessonPage";
+import { LearningContext, openLearning, openPlannedLearning, useLearning, type Learning } from "@/providers/learning";
+import { getCourses, getSelectedCourseId, selectCourse, subscribeCourses, type AppCourse } from "@/providers/courses";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { OwlMascot, type OwlPose } from "@/components/OwlMascot";
+import { WelcomeScreen } from "@/pages/WelcomeScreen";
 import { RoadmapPage } from "@/pages/RoadmapPage";
-import { PlanRoadmap } from "@/pages/PlanRoadmap";
 import { Settings } from "@/pages/Settings";
+import { getLessonSources } from "@/lib/rag-runtime";
 import "./styles.css";
 
 const sections = [
@@ -38,17 +38,21 @@ const sections = [
   { id: "diagnostics", href: "#/diagnostics", label: "Диагностика", Icon: ListChecks, iconColor: "text-primary" },
 ] as const;
 
-const SIDEBAR_KEY = "kerno.sidebar.collapsed";
+const sidebarItemClassName =
+  "relative flex min-h-8 items-center justify-center gap-2 rounded-md text-sm text-muted hover:bg-fill hover:text-ink sm:justify-start sm:px-2.5 max-sm:focus-visible:after:absolute max-sm:focus-visible:after:inset-x-3 max-sm:focus-visible:after:bottom-1 max-sm:focus-visible:after:h-0.5 max-sm:focus-visible:after:bg-ink";
 
-/** Свёрнуто ли меню: выбор запоминается между запусками. */
-function readSidebarCollapsed(): boolean {
-  try {
-    return localStorage.getItem(SIDEBAR_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
+/** Своя поза совы для заголовка каждого раздела. */
+const POSE_BY_PAGE: Partial<Record<string, OwlPose>> = {
+  learning: "reading",
+  roadmap: "thinking",
+  lesson: "explains",
+  review: "sleeping",
+  diagnostics: "thinking",
+  knowledge: "reading",
+  settings: "idle",
+  exam: "explains",
+};
+const navLinkClassName = `${sidebarItemClassName} aria-[current=page]:bg-primary-soft aria-[current=page]:font-semibold aria-[current=page]:text-primary`;
 const cardCountFormatter = new Intl.PluralRules("ru");
 const cardForms = { zero: "карточек", one: "карточка", two: "карточки", few: "карточки", many: "карточек", other: "карточек" };
 
@@ -61,31 +65,71 @@ function getRoute() {
   return window.location.hash;
 }
 
-function App() {
+function App({ builtinLearning }: { builtinLearning: Learning }) {
+  const courses = useSyncExternalStore(subscribeCourses, getCourses);
+  const selectedId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
+  const planned = courses.find(({ id, builtin }) => id === selectedId && !builtin);
+  return planned
+    ? <PlannedCourseWorkspace key={planned.id} course={planned} />
+    : <LearningContext.Provider value={builtinLearning}><Workspace /></LearningContext.Provider>;
+}
+
+function PlannedCourseWorkspace({ course }: { course: AppCourse }) {
+  const [learning, setLearning] = useState<Learning>();
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    openPlannedLearning(course, course.plan, getLessonSources).then(
+      (loaded) => { if (active) setLearning(loaded); },
+      (error: unknown) => {
+        if (!active) return;
+        console.error("Kerno planned course initialization failed", error);
+        setLoadError(true);
+      },
+    );
+    return () => { active = false; };
+  }, [course, attempt]);
+
+  if (learning) return <LearningContext.Provider value={learning}><Workspace planned={course} /></LearningContext.Provider>;
+  return (
+    <main className="m-5 space-y-3">
+      <h1 className="text-lg font-semibold">{course.title}</h1>
+      {loadError ? (
+        <>
+          <p role="alert" className="text-sm text-review">Не удалось открыть хранилище курса.</p>
+          <Button type="button" onClick={() => { setLoadError(false); setAttempt((value) => value + 1); }}>Повторить</Button>
+          <Button asChild variant="outline" className="ml-2"><a href="#/courses" onClick={() => {
+            const builtin = getCourses().find((entry) => entry.builtin);
+            if (builtin) selectCourse(builtin.id);
+          }}>К курсам</a></Button>
+        </>
+      ) : <p role="status" className="text-sm text-muted">Загружаем курс…</p>}
+    </main>
+  );
+}
+
+function Workspace({ planned }: { planned?: AppCourse }) {
   const learning = useLearning();
-  const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
   const [, section, entityId] = route.split("/");
-  const page = section === "knowledge" || section === "settings" || section === "exam" || section === "courses"
-    ? section
-    : sections.find(({ id }) => id === section)?.id ?? "courses";
+  const page = section === ""
+    ? "welcome"
+    : section === "knowledge" || section === "settings" || section === "exam" || section === "courses"
+      ? section
+      : sections.find(({ id }) => id === section)?.id ?? "courses";
   const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
-  // Выбранный в реестре курс может быть не встроенным: у него пока только план ИИ.
-  const appCourses = useSyncExternalStore(subscribeCourses, getCourses);
-  const selectedCourseId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
-  const selectedCourse = appCourses.find(({ id }) => id === selectedCourseId);
-  const usingPlanCourse = Boolean(selectedCourse && !selectedCourse.builtin);
-  const plan = selectedCourse?.plan;
-  const course = usingPlanCourse && selectedCourse
-    ? { id: selectedCourse.id, title: selectedCourse.title, description: selectedCourse.description }
-    : learning.getCourse();
-  const modules = usingPlanCourse ? [] : learning.getRoadmap();
-  const currentLesson = learning.getCurrentLesson();
-  const currentModule = modules.find((module) => module.id === currentLesson?.moduleId) ?? modules.at(-1);
-  const selectedLesson = page === "lesson" && entityId
-    ? modules.some(({ lessons }) => lessons.some(({ id }) => id === entityId))
-      ? learning.getLesson(entityId) : null
-    : currentLesson;
+  const course = learning.getCourse();
+  const roadmapCourse = planned?.plan ? {
+    ...course, title: planned.plan.title || course.title, description: planned.plan.summary || course.description,
+  } : course;
+  const modules = learning.getRoadmap();
+  const currentLesson = learning.getNextLesson();
+  const currentModule = modules.find(({ lessons }) => lessons.some(({ id }) => id === currentLesson?.id)) ?? modules.at(-1);
+  const topicById = (id: string) => modules.flatMap(({ lessons }) => lessons).find((topic) => topic.id === id);
+  const selectedLesson = entityId ? topicById(entityId) : currentLesson;
+  const reviewLesson = page === "review" && entityId ? topicById(entityId) : undefined;
   const [, setClockTick] = useState(0);
   const now = new Date();
   const queue = learning.listDueCards(now);
@@ -127,153 +171,98 @@ function App() {
     };
   }, []);
 
-  /** Свернуть или развернуть меню; выбор запоминается. */
-  function toggleSidebar() {
-    setCollapsed((wasCollapsed) => {
-      const next = !wasCollapsed;
-      try {
-        localStorage.setItem(SIDEBAR_KEY, next ? "1" : "0");
-      } catch {
-        // Выбор всё равно действует до конца сессии.
-      }
-      return next;
-    });
+  if (page === "welcome") {
+    return <WelcomeScreen onStart={() => { window.location.hash = "#/courses"; }} />;
   }
 
-  // Свёрнутое меню: только значки, и они крупнее, чем в раскрытом.
-  const iconSize = collapsed ? "size-6" : "size-5";
-  const rowClass = cn(
-    "relative flex rounded-lg text-sm text-muted transition-colors hover:bg-fill hover:text-ink",
-    collapsed ? "min-h-11 flex-col items-center justify-center gap-0.5 px-1 py-1" : "min-h-10 items-center gap-3 px-3",
-    "aria-[current=page]:bg-primary-soft aria-[current=page]:font-semibold aria-[current=page]:text-primary",
-  );
-
   return (
-    <div
-      className={cn(
-        "grid min-h-dvh transition-[grid-template-columns] duration-200 ease-out",
-        collapsed
-          ? "grid-cols-[4.75rem_minmax(0,1fr)]"
-          : "grid-cols-[4.75rem_minmax(0,1fr)] sm:grid-cols-[17rem_minmax(0,1fr)]",
-      )}
-    >
-      <header className="sticky top-0 flex h-dvh flex-col self-start border-r border-line bg-surface px-2 py-3">
-        <div className={cn("flex shrink-0 items-center", collapsed ? "flex-col gap-1" : "justify-between")}>
-          <a
-            className="flex min-h-9 items-center justify-center rounded-md text-lg font-semibold tracking-tight text-primary sm:justify-start sm:px-1"
-            href="#/"
-          >
-            <span className={cn("text-xl", collapsed || "sm:hidden")}>K</span>
-            <span className={cn("hidden text-lg sm:block", collapsed && "sm:hidden")}>Kerno</span>
-          </a>
-          <button
-            type="button"
-            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-fill hover:text-ink"
-            onClick={toggleSidebar}
-            aria-expanded={!collapsed}
-            aria-controls="app-sidebar"
-            aria-label={collapsed ? "Развернуть меню" : "Свернуть меню"}
-            title={collapsed ? "Развернуть меню" : "Свернуть меню"}
-          >
-            {collapsed
-              ? <PanelLeftOpen aria-hidden="true" className="size-5" />
-              : <PanelLeftClose aria-hidden="true" className="size-5" />}
-          </button>
-        </div>
+    <div className="grid min-h-dvh grid-cols-[3.5rem_minmax(0,1fr)] sm:grid-cols-[13rem_minmax(0,1fr)]">
+      <header className="sticky top-0 flex h-dvh flex-col self-start border-r border-line bg-surface px-1.5 py-2 sm:px-3 sm:py-3">
+        <a
+          className="flex min-h-8 shrink-0 items-center justify-center rounded-md text-lg font-semibold tracking-tight text-primary sm:justify-start sm:px-2.5"
+          href="#/"
+        >
+          <span aria-hidden="true" className="sm:hidden">K</span>
+          <span className="sr-only sm:not-sr-only">Kerno</span>
+        </a>
 
-        <div id="app-sidebar" className="mt-2 min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto py-2">
           <nav className="flex flex-col gap-0.5" aria-label="Основная навигация">
-            {!collapsed && currentModule && <CurrentModule module={currentModule} />}
-            {sections.map(({ id, href, label, Icon, iconColor }) => (
-              <a key={id} className={rowClass}
+            {currentModule && <CurrentModule module={currentModule} />}
+            {sections.filter(({ id }) => !planned || id !== "diagnostics").map(({ id, href, label, Icon, iconColor }) => (
+              <a key={id} className={navLinkClassName}
                 href={id === "lesson" && currentLesson ? `#/lesson/${currentLesson.id}` : href}
                 aria-current={page === id || (id === "roadmap" && page === "exam") ? "page" : undefined}
-                title={collapsed ? label : undefined}
               >
-                <Icon aria-hidden="true" className={cn("shrink-0", iconSize, iconColor)} />
-                <span className={cn("truncate", collapsed ? "sr-only" : "hidden sm:block")}>{label}</span>
+                <Icon aria-hidden="true" className={`size-4.5 shrink-0 ${iconColor}`} />
+                <span className="sr-only sm:not-sr-only">{label}</span>
               </a>
             ))}
           </nav>
 
           <div className="mt-2 border-t border-line pt-2">
             <a
-              className={cn(rowClass, page === "knowledge" || collapsed ? "" : "sm:hidden")}
+              className={`${navLinkClassName} ${page === "knowledge" ? "" : "sm:hidden"}`}
               href="#/knowledge"
               aria-current={page === "knowledge" ? "page" : undefined}
-              title={collapsed ? "База знаний" : undefined}
             >
-              <FolderOpen aria-hidden="true" className={cn("shrink-0 text-library", iconSize)} />
-              <span className={cn("truncate", collapsed ? "sr-only" : "hidden sm:block")}>База знаний</span>
+              <FolderOpen aria-hidden="true" className="size-4.5 shrink-0 text-library" />
+              <span className="sr-only sm:not-sr-only">База знаний</span>
             </a>
-            {page !== "knowledge" && !collapsed && (
+            {page !== "knowledge" && (
               <div className="hidden sm:block">
-                <KnowledgeBase compact />
+                <KnowledgeBase key={course.id} courseId={course.id} compact />
               </div>
             )}
           </div>
         </div>
 
-        <div className="mt-2 shrink-0 space-y-0.5 border-t border-line pt-2">
-          <a
-            className={rowClass}
-            href="#/review"
-            aria-label={`Сегодня к повторению: ${today}`}
-            title={collapsed ? `Сегодня к повторению: ${today}` : undefined}
-          >
-            <CalendarDays aria-hidden="true" className={cn("shrink-0 text-review", iconSize)} />
-            {collapsed && (
-              <span aria-hidden="true" className="absolute -top-0.5 right-0 rounded-full bg-review-soft px-1 text-[0.6rem] font-semibold text-review tabular-nums">
-                {dueCards}
-              </span>
-            )}
-            <span className={cn("min-w-0 leading-tight", collapsed ? "sr-only" : "hidden sm:block")}>
-              <span className="block truncate text-xs">Сегодня</span>
-              <span className="block truncate text-xs font-semibold text-review tabular-nums">{today}</span>
+        <div className="shrink-0 space-y-1 border-t border-line pt-2">
+          <a className={sidebarItemClassName} href="#/review" aria-label={`Сегодня к повторению: ${today}`}>
+            <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-review" />
+            <span aria-hidden="true" className="text-xs font-semibold text-review tabular-nums sm:hidden">{dueCards}</span>
+            <span className="hidden leading-tight sm:block">
+              <span className="block text-xs">Сегодня</span>
+              <span className="block text-xs font-semibold text-review tabular-nums">{today}</span>
             </span>
           </a>
-          <ThemeToggle
-            className={cn(
-              rowClass,
-              "w-full",
-              !collapsed && "justify-start",
-              "data-[state=on]:bg-transparent data-[state=on]:text-muted",
-            )}
-            compact={collapsed}
-            iconClassName={iconSize}
-          />
-          <a
-            className={rowClass}
-            href="#/settings"
-            aria-current={page === "settings" ? "page" : undefined}
-            title={collapsed ? "Настройки" : undefined}
-          >
-            <SettingsIcon aria-hidden="true" className={cn("shrink-0", iconSize)} />
-            <span className={cn("truncate", collapsed ? "sr-only" : "hidden sm:block")}>Настройки</span>
+          <ThemeToggle className={`${sidebarItemClassName} w-full`} />
+          <a className={navLinkClassName} href="#/settings" aria-current={page === "settings" ? "page" : undefined}>
+            <SettingsIcon aria-hidden="true" className="size-4.5 shrink-0" />
+            <span className="sr-only sm:not-sr-only">Настройки</span>
           </a>
         </div>
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
-        {page !== "courses" && <h1 className="page-title mb-5 wrap-break-word">{pageTitle}</h1>}
+        {page !== "courses" && (
+          <div className="mb-5 flex items-center gap-3">
+            <OwlMascot
+              pose={POSE_BY_PAGE[page] ?? "idle"}
+              className="h-12 w-auto shrink-0 drop-shadow-sm"
+            />
+            <h1 className="page-title wrap-break-word">{pageTitle}</h1>
+          </div>
+        )}
         {page === "courses" && <CoursesPage />}
-        {page === "learning" && <LearningPage course={course} lesson={usingPlanCourse ? null : currentLesson} modules={usingPlanCourse ? [] : modules} hasContent={!usingPlanCourse} />}
-        {page === "roadmap" && (usingPlanCourse && plan
-          ? <PlanRoadmap course={course} plan={plan} />
-          : usingPlanCourse
-            ? <p className="text-sm text-muted">У этого курса пока есть только описание: откройте карточку курса, чтобы посмотреть состав.</p>
-            : <RoadmapPage course={course} modules={modules} />)}
+        {page === "learning" && <LearningPage course={course} lesson={currentLesson} hasContent={modules.some(({ lessons }) => lessons.length > 0)} />}
+        {page === "roadmap" && <RoadmapPage course={roadmapCourse} modules={modules} />}
         {page === "lesson" && (selectedLesson
-          ? <LessonPage key={selectedLesson.id} lesson={selectedLesson} />
+          ? planned
+            ? <PlannedLessonPage key={selectedLesson.id} topic={selectedLesson} />
+            : <LessonPage key={selectedLesson.id} lesson={learning.getLesson(selectedLesson.id)} />
           : <a className="text-primary underline underline-offset-4" href="#/roadmap">
               {entityId ? "Урок не найден. К курсу" : "Все уроки пройдены. К курсу"}
             </a>)}
-        {page === "exam" && <ModuleExam key={entityId} module={modules.find(({ id }) => id === entityId)} />}
-        {page === "review" && <FlashcardReviewPage queue={queue} />}
-        {page === "diagnostics" && <DiagnosticsPage />}
+        {page === "exam" && <ModuleExam key={entityId} module={modules.find(({ id }) => id === entityId)} planned={Boolean(planned)} />}
+        {page === "review" && <FlashcardReviewPage key={reviewLesson?.id ?? course.id}
+          queue={reviewLesson ? queue.filter(({ lessonId }) => lessonId === reviewLesson.id) : queue}
+          lesson={reviewLesson}
+        />}
+        {page === "diagnostics" && (planned ? <p className="panel text-sm">Диагностика доступна во встроенном курсе Python.</p> : <DiagnosticsPage />)}
         {page === "settings" && <Settings />}
         {page === "knowledge" && (
-          <div className="panel"><KnowledgeBase /></div>
+          <div className="panel"><KnowledgeBase key={course.id} courseId={course.id} /></div>
         )}
       </main>
     </div>
@@ -286,7 +275,7 @@ async function start() {
   root.render(<p role="status" className="m-5 text-sm text-muted">Загружаем прогресс…</p>);
   try {
     const learning = await openLearning();
-    root.render(<LearningContext.Provider value={learning}><App /></LearningContext.Provider>);
+    root.render(<App builtinLearning={learning} />);
   } catch (error) {
     console.error("Kerno learning initialization failed", error);
     root.render(

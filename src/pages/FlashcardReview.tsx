@@ -2,7 +2,7 @@ import { useEffect, useRef, useMemo, useState, type ReactElement } from "react";
 import { ManualCardForm } from "@/components/ManualCardForm";
 import { Markdown } from "@/components/Markdown";
 import { useLearning } from "@/providers/learning";
-import type { CardSource, Flashcard, ReviewRating } from "@/providers/types";
+import type { CardSource, Flashcard, LessonTopic, ReviewRating } from "@/providers/types";
 
 const ratings = { 1: "Снова", 2: "Трудно", 3: "Хорошо", 4: "Легко" } as const;
 const sources: Record<CardSource, string> = {
@@ -25,7 +25,7 @@ const faceClassName = "panel col-start-1 row-start-1 flex min-h-52 flex-col px-5
 const faceControlClassName =
   "control inline-flex items-center bg-fill group-hover:bg-fill-hover group-has-[:focus-visible]:underline group-has-[:focus-visible]:underline-offset-4";
 
-export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactElement {
+export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; lesson?: LessonTopic }): ReactElement {
   const learning = useLearning();
   const [revealedId, setRevealedId] = useState<string>();
   const [reviewed, setReviewed] = useState(0);
@@ -61,20 +61,9 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
       setRevealedId(undefined);
       setReviewed((count) => count + 1);
 
-      const snapshot = learning.getSnapshot();
-      const allCards = (
-        "flashcards" in snapshot
-          ? snapshot.flashcards
-          : "cards" in snapshot
-            ? snapshot.cards
-            : queue
-      ) as Array<{ id: string; schedule: { dueAt: string } }>;
-
-      const list = allCards.length > 0 ? allCards : [updated];
-      const nearestDue = list.reduce((minDate, item) => {
-        const currentDue = new Date(
-          item.id === updated.id ? updated.schedule.dueAt : item.schedule.dueAt,
-        );
+      const cards = learning.getSnapshot().cards.filter(({ lessonId }) => !lesson || lessonId === lesson.id);
+      const nearestDue = cards.reduce((minDate, item) => {
+        const currentDue = new Date(item.schedule.dueAt);
         return currentDue.getTime() < minDate.getTime() ? currentDue : minDate;
       }, new Date(updated.schedule.dueAt));
 
@@ -113,6 +102,12 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
   }, [card]);
   return (
     <div className="space-y-3">
+      {lesson && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <h2 className="font-semibold wrap-anywhere">{lesson.title}</h2>
+          <a href="#/review" className="text-primary underline-offset-4 hover:underline">Все карточки курса</a>
+        </div>
+      )}
       <div className="mb-2 flex items-center justify-between gap-2 text-sm text-muted tabular-nums">
         <p role="status">
           {total === 0 ? "На сегодня карточек нет" : isDone ? `Повторено ${total} из ${total}` : `Осталось ${queue.length} из ${total}`}
@@ -183,6 +178,9 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
             </button>
           </div>
 
+          {card.lessonId && (
+            <a href={`#/lesson/${card.lessonId}`} className="mt-2 inline-block text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
+          )}
           {revealed && (
             <div
               className="mt-3 grid grid-cols-2 gap-2 motion-safe:animate-ratings-in sm:grid-cols-4"
@@ -217,7 +215,7 @@ export function FlashcardReviewPage({ queue }: { queue: Flashcard[] }): ReactEle
         </section>
       )}
       <p className="text-sm text-muted empty:hidden" role="status">{message}</p>
-      <ManualCardForm />
+      <ManualCardForm lessonId={lesson?.id} />
     </div>
   );
 }

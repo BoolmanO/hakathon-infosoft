@@ -1,15 +1,8 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { CoursePlan } from "@/lib/llm";
 import { programmingCourse, programmingModules } from "./mock/programming";
 import type { CourseInfo } from "./types";
 
-/**
- * Реестр курсов приложения.
- *
- * Логика обучения (providers/mock/learning.ts) пока умеет работать только с
- * одним курсом — «Программирование на Python», поэтому у этого курса есть
- * содержимое (модули), а у курсов, добавленных пользователем, его пока нет:
- * moduleCount = 0. Страница курса такое состояние показывает честно.
- */
 export type AppCourse = CourseInfo & {
   builtin: boolean;
   moduleCount: number;
@@ -150,16 +143,21 @@ export function selectCourse(courseId: string) {
   emit();
 }
 
-export function addCourse(title: string, description: string, plan?: CoursePlan): AppCourse | null {
+export async function addCourse(
+  title: string,
+  description: string,
+  plan?: CoursePlan,
+  prepare?: (course: AppCourse) => Promise<void>,
+): Promise<AppCourse | null> {
   const cleanTitle = title.trim();
   const cleanDescription = description.trim();
   if (!cleanTitle || !cleanDescription) return null;
 
   // Название не должно повторяться: сравнение без учёта регистра и пробелов по краям.
-  const exists = storedCourses.some(
+  const exists = () => storedCourses.some(
     (course) => course.title.trim().toLowerCase() === cleanTitle.toLowerCase(),
   );
-  if (exists) return null;
+  if (exists()) return null;
 
   const created: StoredCourse = {
     id: `course-${crypto.randomUUID()}`,
@@ -168,11 +166,28 @@ export function addCourse(title: string, description: string, plan?: CoursePlan)
     builtin: false,
     ...(plan ? { plan } : {}),
   };
+  if (prepare) {
+    try {
+      await prepare(toAppCourse(created));
+    } catch (error) {
+      await invoke("delete_planned_course", { courseId: created.id }).catch((cleanupError) => {
+        console.error("Не удалось удалить черновик курса", cleanupError);
+      });
+      throw error;
+    }
+    if (exists()) {
+      await invoke("delete_planned_course", { courseId: created.id });
+      return null;
+    }
+  }
   commitCourses([...storedCourses, created], created.id);
   return toAppCourse(created);
 }
 
-export function removeCourse(courseId: string) {
+export async function removeCourse(courseId: string): Promise<void> {
+  const course = storedCourses.find(({ id }) => id === courseId);
+  if (!course || course.builtin) return;
+  if (isTauri()) await invoke("delete_planned_course", { courseId });
   const next = storedCourses.filter(({ id }) => id !== courseId);
   if (next.length === storedCourses.length) return;
   const nextSelected = selectedId === courseId ? null : selectedId;

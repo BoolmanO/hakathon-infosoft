@@ -26,16 +26,33 @@ function prefersDark() {
   return systemScheme.matches;
 }
 
-export function ThemeToggle({
-  className,
-  compact = false,
-  iconClassName = "size-5",
-}: {
-  className?: string;
-  /** Свёрнутое меню: остаётся только значок, подпись уходит в скрытый текст. */
-  compact?: boolean;
-  iconClassName?: string;
-}) {
+const themeTransitionClass = "theme-transition";
+const themeTransitionMs = 700;
+let themeTransitionTimer = 0;
+
+// Запасной вариант, когда View Transitions не поддерживаются: общая смена цветов.
+function playFallbackTransition() {
+  const root = document.documentElement;
+  root.classList.add(themeTransitionClass);
+  window.clearTimeout(themeTransitionTimer);
+  themeTransitionTimer = window.setTimeout(() => {
+    root.classList.remove(themeTransitionClass);
+  }, themeTransitionMs);
+}
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+// Плавное растворение: без перелистывания, новый слой мягко проявляется (см. styles.css).
+function applyThemeChange(apply: () => void) {
+  if (reduceMotion.matches || typeof document.startViewTransition !== "function") {
+    playFallbackTransition();
+    apply();
+    return;
+  }
+  document.startViewTransition(apply);
+}
+
+export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState(readTheme);
   const systemIsDark = useSyncExternalStore(subscribeToSystemScheme, prefersDark);
   const isDark = theme === null ? systemIsDark : theme === "dark";
@@ -49,7 +66,7 @@ export function ThemeToggle({
 
   function changeTheme(dark: boolean) {
     const nextTheme = dark ? "dark" : "light";
-    setTheme(nextTheme);
+    applyThemeChange(() => setTheme(nextTheme));
     try {
       localStorage.setItem(themeKey, nextTheme);
     } catch {
@@ -65,8 +82,8 @@ export function ThemeToggle({
       aria-label={`${label}. Переключить на ${nextThemeLabel}`}
       aria-pressed={undefined}
     >
-      <Icon aria-hidden="true" className={iconClassName} />
-      <span className={compact ? "sr-only" : "sr-only sm:not-sr-only"}>{label}</span>
+      <Icon aria-hidden="true" className="size-5" />
+      <span className="sr-only sm:not-sr-only">{label}</span>
     </Toggle>
   );
 }

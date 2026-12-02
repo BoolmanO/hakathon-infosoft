@@ -3,9 +3,12 @@ use sqlx::SqlitePool;
 use tauri::State;
 use tauri_plugin_sql::{DbInstances, DbPool};
 
+pub mod exam;
+pub mod material;
+
 const DATABASE: &str = "sqlite:kerno.db";
 
-async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
+pub(crate) async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
     let connections = databases.0.read().await;
     let Some(DbPool::Sqlite(pool)) = connections.get(DATABASE) else {
         return Err("Хранилище Kerno недоступно.".into());
@@ -63,9 +66,10 @@ async fn write_progress(
         let title = course["title"]
             .as_str()
             .ok_or("Название курса не указано.")?;
-        sqlx::query("INSERT INTO courses (id, title, status, created_at) VALUES ($1, $2, 'ACTIVE', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(id) DO NOTHING")
+        sqlx::query("INSERT INTO courses (id, title, goal, status, created_at) VALUES ($1, $2, $3, 'ACTIVE', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(id) DO NOTHING")
             .bind(course_id)
             .bind(title)
+            .bind(course["description"].as_str())
             .execute(&mut *tx)
             .await
             .map_err(storage_error)?;
@@ -99,6 +103,18 @@ async fn write_progress(
         sqlx::query(include_str!("learning/seed_lessons.sql"))
             .bind(course_id)
             .bind(&catalog)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage_error)?;
+    }
+
+    if let Some(profile) = snapshot
+        .get("knowledgeProfile")
+        .filter(|value| value.is_object())
+    {
+        sqlx::query("UPDATE courses SET knowledge_profile_json = $2 WHERE id = $1")
+            .bind(course_id)
+            .bind(profile.to_string())
             .execute(&mut *tx)
             .await
             .map_err(storage_error)?;
@@ -170,8 +186,11 @@ mod tests {
                 }
             });
             let attempt = json!({"attemptId": "attempt", "assessmentId": "quiz", "percent": 100});
+            let profile = json!({
+                "known_topics": ["Освоенная тема"], "weak_topics": [], "estimated_level": 3
+            });
             let mut change = json!({
-                "completed": ["lesson"], "attempts": [attempt], "cards": [card]
+                "completed": ["lesson"], "attempts": [attempt], "cards": [card], "knowledgeProfile": profile
             });
 
             assert!(write_progress(&pool, &course, None, 1, &change)
@@ -181,6 +200,7 @@ mod tests {
             assert_eq!(after_failure["revision"], 1);
             assert_eq!(after_failure["snapshot"]["completed"], json!([]));
             assert_eq!(after_failure["snapshot"]["attempts"], json!([]));
+            assert_eq!(after_failure["snapshot"]["knowledgeProfile"], Value::Null);
 
             card["lessonId"] = json!("lesson");
             change["cards"] = json!([card]);
@@ -214,6 +234,7 @@ mod tests {
             assert_eq!(persisted["revision"], 3);
             assert_eq!(persisted["snapshot"]["completed"], json!(["lesson"]));
             assert_eq!(persisted["snapshot"]["attempts"], json!([attempt]));
+            assert_eq!(persisted["snapshot"]["knowledgeProfile"], profile);
             assert_eq!(
                 persisted["snapshot"]["cards"][0]["schedule"]["dueAt"],
                 next_due

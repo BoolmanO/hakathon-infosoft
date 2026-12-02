@@ -307,30 +307,42 @@ export function SkillTree({ chapters }: { chapters: TreeChapter[] }): ReactEleme
 
 /** Древо встроенного курса: статусы приходят из провайдера обучения. */
 export function roadmapToChapters(modules: RoadmapModule[]): TreeChapter[] {
-  return modules.map((module) => ({
-    id: module.id,
-    order: module.order,
-    title: module.title,
-    completed: module.completed,
-    progress: module.progress,
-    locked: module.locked,
-    cleared: module.exam.status === "PASSED" && module.completed === module.lessons.length,
-    lessons: module.lessons.map((lesson) => ({
-      id: lesson.id,
-      title: lesson.title,
-      href: `#/lesson/${lesson.id}`,
-      state: lesson.status === "LOCKED" ? "locked" : lesson.status === "AVAILABLE" ? "open" : "done",
-    })),
-    exam: {
-      id: module.exam.id,
-      title:
-        module.exam.status === "LOCKED"
-          ? "Контрольная откроется, когда все уроки главы будут пройдены"
-          : `Контрольная · проходной балл ${module.exam.passingPercent}%`,
-      href: `#/exam/${module.id}`,
-      state: module.exam.status === "LOCKED" ? "locked" : module.exam.status === "PASSED" ? "done" : "open",
-    },
-  }));
+  return modules.map((module) => {
+    const cleared = Boolean(
+      module.exam && module.exam.status === "PASSED" && module.completed === module.lessons.length,
+    );
+    return {
+      id: module.id,
+      order: module.order,
+      title: module.title,
+      completed: module.completed,
+      progress: module.progress,
+      locked: module.completed === 0 && !cleared && module.order > 1,
+      cleared,
+      lessons: module.lessons.map((lesson) => ({
+        id: lesson.id,
+        title: lesson.title,
+        href: `#/lesson/${lesson.id}`,
+        state: lesson.status === "AVAILABLE" ? "open" : "done",
+      })),
+      exam: {
+        id: module.exam?.id ?? `${module.id}-exam`,
+        title: module.exam
+          ? module.exam.status === "LOCKED"
+            ? "Контрольная откроется, когда все уроки главы будут пройдены"
+            : `Контрольная · проходной балл ${module.exam.passingPercent}%`
+          : "Контрольная появится позже",
+        href: module.exam ? `#/exam/${module.id}` : undefined,
+        state: !module.exam
+          ? "locked"
+          : module.exam.status === "LOCKED"
+            ? "locked"
+            : module.exam.status === "PASSED"
+              ? "done"
+              : "open",
+      },
+    };
+  });
 }
 
 /** Древо курса, собранного ИИ: уроков ещё нет, поэтому ветки закрыты. */

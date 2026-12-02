@@ -1,6 +1,8 @@
 SELECT json_object(
     'revision', r.revision,
     'snapshot', json_object(
+        'knowledgeProfile', json((SELECT knowledge_profile_json FROM courses
+                                  WHERE id = r.course_id AND json_valid(knowledge_profile_json))),
         'completed', (SELECT json_group_array(l.id) FROM lessons l JOIN modules m ON m.id = l.module_id
                       WHERE m.course_id = r.course_id AND l.status = 'COMPLETED'),
         'skipped', (SELECT json_group_array(l.id) FROM lessons l JOIN modules m ON m.id = l.module_id

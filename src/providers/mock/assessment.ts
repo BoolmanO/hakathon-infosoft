@@ -2,7 +2,7 @@ import type { Answers, AssessmentResult, AssessmentView, Question, QuestionView 
 
 export type Assessment = Omit<AssessmentView, "questions"> & { questions: Question[] };
 
-function questionView(question: Question): QuestionView {
+export function questionView(question: Question): QuestionView {
   const { id, kind, promptMd } = question;
   return kind === "choice"
     ? { id, kind, promptMd, options: question.options }
@@ -17,6 +17,13 @@ function normalizeAnswer(answer: string) {
   return answer.normalize("NFKC").trim().replace(/\s+/g, " ");
 }
 
+export function isCorrectAnswer(question: Question, answer: string): boolean {
+  const response = answer.trim();
+  return response !== "" && (question.kind === "choice"
+    ? response === question.correctOptionId
+    : question.acceptedAnswers.some((candidate) => normalizeAnswer(candidate) === normalizeAnswer(response)));
+}
+
 export function grade(assessment: Assessment, answers: Answers, attemptId: string, now: Date): AssessmentResult {
   const graded = assessment.questions.map((question) => {
     const response = Object.hasOwn(answers, question.id) ? answers[question.id].trim() : "";
@@ -26,9 +33,7 @@ export function grade(assessment: Assessment, answers: Answers, attemptId: strin
     const correctAnswerMd = question.kind === "choice"
       ? question.options.find((option) => option.id === question.correctOptionId)!.labelMd
       : question.solutionMd;
-    const correct = response !== "" && (question.kind === "choice"
-      ? chosenOption?.id === question.correctOptionId
-      : question.acceptedAnswers.some((answer) => normalizeAnswer(answer) === normalizeAnswer(response)));
+    const correct = isCorrectAnswer(question, response);
     return {
       questionId: question.id,
       lessonId: question.lessonId,

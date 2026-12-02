@@ -32,7 +32,7 @@ export async function saveLlmSettings(baseUrl: string, model: string, token: str
        AND (SELECT value FROM settings WHERE key = 'base_url') = $1
      ), '')
      UNION ALL SELECT 'base_url', $1
-     UNION ALL SELECT 'model', $2 WHERE true
+     UNION ALL SELECT 'model', $2
      ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
     [baseUrl, model, token],
   );

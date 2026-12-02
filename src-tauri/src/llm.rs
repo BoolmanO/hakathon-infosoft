@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
+use std::time::Duration;
 use tauri::State;
 use tauri_plugin_sql::{DbInstances, DbPool};
 
@@ -11,7 +12,7 @@ fn http_error(error: impl std::fmt::Display) -> String {
     "Не удалось связаться с провайдером ИИ.".into()
 }
 
-async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
+pub(super) async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
     let connections = databases.0.read().await;
     let Some(DbPool::Sqlite(pool)) = connections.get(DATABASE) else {
         return Err("Хранилище Kerno недоступно.".into());
@@ -19,9 +20,9 @@ async fn pool(databases: &DbInstances) -> Result<SqlitePool, String> {
     Ok(pool.clone())
 }
 
-async fn settings(pool: &SqlitePool) -> Result<(String, String, String), String> {
+pub(super) async fn settings(pool: &SqlitePool, fast: bool) -> Result<(String, String, String), String> {
     let rows = sqlx::query_as::<_, (String, String)>(
-        "SELECT key, value FROM settings WHERE key IN ('base_url', 'model', 'api_key')",
+        "SELECT key, value FROM settings WHERE key IN ('base_url', 'model', 'model_fast', 'api_key')",
     )
     .fetch_all(pool)
     .await
@@ -29,16 +30,21 @@ async fn settings(pool: &SqlitePool) -> Result<(String, String, String), String>
 
     let mut base_url = String::new();
     let mut model = String::new();
+    let mut fast_model = String::new();
     let mut token = String::new();
     for (key, value) in rows {
         match key.as_str() {
             "base_url" => base_url = value,
             "model" => model = value,
+            "model_fast" => fast_model = value,
             "api_key" => token = value,
             _ => {}
         }
     }
 
+    if fast && !fast_model.trim().is_empty() {
+        model = fast_model;
+    }
     if base_url.is_empty() {
         return Err("Сначала укажи адрес API в настройках.".into());
     }
@@ -65,12 +71,10 @@ pub struct ChatReply {
 pub async fn llm_chat(
     databases: State<'_, DbInstances>,
     messages: Vec<ChatMessage>,
+    model_kind: Option<String>,
 ) -> Result<ChatReply, String> {
     let pool = pool(&databases).await?;
-    let (base_url, model, token) = settings(&pool).await?;
-    if token.is_empty() {
-        return Err("Не задан токен API. Добавь его в настройках.".into());
-    }
+    let (base_url, model, token) = settings(&pool, model_kind.as_deref() == Some("fast")).await?;
 
     let body = json!({
         "model": model,
@@ -81,20 +85,33 @@ pub async fn llm_chat(
         "temperature": 0.4,
     });
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(http_error)?;
     let candidates = endpoints(&base_url);
     let mut last_error = String::new();
 
     for (index, endpoint) in candidates.iter().enumerate() {
-        let response = client
-            .post(endpoint)
-            .bearer_auth(&token)
-            .json(&body)
-            .send()
-            .await
-            .map_err(http_error)?;
+        let request = client.post(endpoint).json(&body);
+        let request = if token.is_empty() {
+            request
+        } else {
+            request.bearer_auth(&token)
+        };
+        let response = request.send().await.map_err(http_error)?;
 
         let status = response.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED {
+            let message = if token.is_empty() {
+                "Провайдер ИИ требует токен API (401). Добавь его в настройках Kerno."
+            } else {
+                "Провайдер ИИ отклонил токен API (401). Обнови токен в настройках Kerno."
+            };
+            return Err(message.into());
+        }
+
         // Читаем тело текстом: у 404 бывает пустой ответ, и `.json()` падал
         // с невнятным "error decoding response body".
         let raw = response.text().await.map_err(http_error)?;
@@ -133,7 +150,7 @@ pub async fn llm_chat(
 
 /// Адреса для запроса: указанный в настройках и запасной без сегмента `/api`.
 /// Некоторые провайдеры публикуют API по `/v1`, хотя в настройках пишут `/api/v1`.
-fn endpoints(base_url: &str) -> Vec<String> {
+pub(super) fn endpoints(base_url: &str) -> Vec<String> {
     let trimmed = base_url.trim().trim_end_matches('/');
     let mut list = vec![format!("{trimmed}/chat/completions")];
     if let Some(stripped) = trimmed.strip_suffix("/api/v1") {
