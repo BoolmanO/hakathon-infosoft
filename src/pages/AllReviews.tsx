@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from "react";
+import { useMemo, useState, type FormEvent, type ReactElement } from "react";
 import Pencil from "lucide-react/icons/pencil";
 import Plus from "lucide-react/icons/plus";
 import Trash2 from "lucide-react/icons/trash-2";
-import X from "lucide-react/icons/x";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Markdown } from "@/components/Markdown";
@@ -117,25 +116,14 @@ export function AllReviews(): ReactElement {
   const [adding, setAdding] = useState(false);
   const [pendingId, setPendingId] = useState<string>();
   const [message, setMessage] = useState("");
-  const [focusedCard, setFocusedCard] = useState<Flashcard | null>(null);
-  const [focusedRevealed, setFocusedRevealed] = useState(false);
+  const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
+
 
   const now = useMemo(() => new Date(), [cards]);
 
-  useEffect(() => {
-    if (!focusedCard) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.code === "Escape") {
-        event.preventDefault();
-        setFocusedCard(null);
-      } else if (event.code === "Space") {
-        event.preventDefault();
-        setFocusedRevealed((value) => !value);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [focusedCard]);
+  function toggleFlip(cardId: string) {
+    setFlippedIds((prev) => ({ ...prev, [cardId]: !prev[cardId] }));
+  }
 
 
   const visible = useMemo(() => {
@@ -237,18 +225,11 @@ export function AllReviews(): ReactElement {
             const isEditing = editingId === card.id;
             const busy = pendingId === card.id;
 
-            return (
-              <li
-                key={card.id}
-                onClick={() => {
-                  if (isEditing) return;
-                  setFocusedCard(card);
-                  setFocusedRevealed(false);
-                }}
-                className={`panel p-4 ${!isEditing ? "cursor-pointer transition-colors hover:border-primary/45" : ""}`}
-              >
+                        const isFlipped = Boolean(flippedIds[card.id]);
 
-                {isEditing ? (
+            if (isEditing) {
+              return (
+                <li key={card.id} className="panel p-4">
                   <div className="space-y-3">
                     <h2 className="text-sm font-semibold">Правка карточки</h2>
                     <CardForm
@@ -262,42 +243,33 @@ export function AllReviews(): ReactElement {
                       }}
                     />
                   </div>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="text-xs text-review">{sources[card.sourceType]}</p>
-                      <div className="flex shrink-0 gap-1">
-                        <button
-                          type="button"
-                          className="control bg-fill px-2 py-1 text-xs"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setEditingId(card.id);
-                            setAdding(false);
-                          }}
-                          aria-label={`Изменить карточку: ${card.frontMd}`}
-                        >
-                          <Pencil aria-hidden="true" className="size-3.5" />
-                          Изменить
-                        </button>
-                        <button
-                          type="button"
-                          className="control bg-fill px-2 py-1 text-xs text-review"
-                          disabled={busy}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void remove(card);
-                          }}
-                          aria-label={`Удалить карточку: ${card.frontMd}`}
-                        >
-                          <Trash2 aria-hidden="true" className="size-3.5" />
-                          Удалить
-                        </button>
+                </li>
+              );
+            }
+
+            return (
+              <li key={card.id} className="perspective-[1000px]">
+                <div
+                  onClick={() => toggleFlip(card.id)}
+                  className={`relative grid cursor-pointer rounded-xl select-none transform-3d motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out ${
+                    isFlipped ? "rotate-y-180" : ""
+                  }`}
+                >
+                  {/* Лицевая сторона — Вопрос */}
+                  <div
+                    className="panel col-start-1 row-start-1 flex flex-col justify-between p-4 backface-hidden hover:border-primary/45"
+                    aria-hidden={isFlipped}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-review">{sources[card.sourceType]}</span>
+                        <span className="text-muted">Нажмите, чтобы увидеть ответ</span>
+                      </div>
+
+                      <div className="mt-2 font-semibold">
+                        <Markdown links={false}>{card.frontMd}</Markdown>
                       </div>
                     </div>
-
-                    <div className="mt-2 font-semibold"><Markdown links={false}>{card.frontMd}</Markdown></div>
-                    <div className="mt-1 text-sm text-muted"><Markdown links={false}>{card.backMd}</Markdown></div>
 
                     <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-2 text-xs text-muted">
                       <div className="flex gap-1">
@@ -328,95 +300,61 @@ export function AllReviews(): ReactElement {
                         </dd>
                       </div>
                     </dl>
-                  </>
-                )}
+                  </div>
+
+                  {/* Оборотная сторона — Ответ и кнопки справа друг под другом */}
+                  <div
+                    className="panel col-start-1 row-start-1 flex flex-col justify-between border-review/40 bg-review-soft p-4 rotate-y-180 backface-hidden"
+                    aria-hidden={!isFlipped}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-review">Ответ</p>
+                        <div className="mt-2 text-sm text-ink">
+                          <Markdown links={false}>{card.backMd}</Markdown>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-col gap-2">
+                        <button
+                          type="button"
+                          className="control justify-start bg-surface px-2.5 py-1.5 text-xs text-ink"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setEditingId(card.id);
+                            setAdding(false);
+                          }}
+                          aria-label={`Изменить карточку: ${card.frontMd}`}
+                        >
+                          <Pencil aria-hidden="true" className="size-3.5" />
+                          Изменить
+                        </button>
+                        <button
+                          type="button"
+                          className="control justify-start bg-surface px-2.5 py-1.5 text-xs text-review"
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void remove(card);
+                          }}
+                          aria-label={`Удалить карточку: ${card.frontMd}`}
+                        >
+                          <Trash2 aria-hidden="true" className="size-3.5" />
+                          Удалить
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 border-t border-line pt-2 text-xs text-muted">
+                      Нажмите на карточку, чтобы вернуться к вопросу
+                    </div>
+                  </div>
+                </div>
               </li>
             );
           })}
         </ul>
       )}
-          {focusedCard && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs motion-safe:animate-ratings-in"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Просмотр карточки"
-          onClick={() => setFocusedCard(null)}
-        >
-          <div
-            className="w-full max-w-xl space-y-3"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="flex items-center justify-between text-xs text-muted">
-              <span>{sources[focusedCard.sourceType]} · Пробел — перевернуть, Esc — закрыть</span>
-              <button
-                type="button"
-                className="control bg-surface px-2.5 py-1 text-xs text-ink"
-                onClick={() => setFocusedCard(null)}
-                aria-label="Закрыть просмотр"
-              >
-                <X aria-hidden="true" className="size-3.5" />
-                Закрыть
-              </button>
-            </div>
-
-            <div className="perspective-[1000px]">
-              <div
-                onClick={() => setFocusedRevealed((value) => !value)}
-                className={`relative grid min-h-64 cursor-pointer rounded-xl select-none transform-3d motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out ${
-                  focusedRevealed ? "rotate-y-180" : ""
-                }`}
-              >
-                {/* Лицевая сторона — Вопрос */}
-                <div
-                  className="panel col-start-1 row-start-1 flex flex-col justify-between p-6 backface-hidden hover:border-primary/45"
-                  aria-hidden={focusedRevealed}
-                >
-                  <div className="flex items-center justify-between text-xs text-muted">
-                    <span>Вопрос</span>
-                    <span className="tabular-nums">
-                      Ступень {clampLevel(focusedCard.schedule.level) + 1} ·{" "}
-                      {clampStreak(focusedCard.schedule.easyStreak)} из {EASY_STREAK_TO_LEVEL_UP}
-                    </span>
-                  </div>
-
-                  <div className="my-4 text-base">
-                    <Markdown links={false}>{focusedCard.frontMd}</Markdown>
-                  </div>
-
-                  <div className="border-t border-line pt-3 text-xs text-muted">
-                    Нажмите на карточку, чтобы увидеть ответ
-                  </div>
-                </div>
-
-                {/* Оборотная сторона — Ответ */}
-                <div
-                  className="panel col-start-1 row-start-1 flex flex-col justify-between border-review/40 bg-review-soft p-6 rotate-y-180 backface-hidden"
-                  aria-hidden={!focusedRevealed}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-review">Ответ</span>
-                    <span className="text-muted tabular-nums">
-                      Ступень {clampLevel(focusedCard.schedule.level) + 1} ·{" "}
-                      {clampStreak(focusedCard.schedule.easyStreak)} из {EASY_STREAK_TO_LEVEL_UP}
-                    </span>
-                  </div>
-
-                  <div className="my-4 text-base">
-                    <Markdown links={false}>{focusedCard.backMd}</Markdown>
-                  </div>
-
-                  <div className="border-t border-line pt-3 text-xs text-muted">
-                    Нажмите на карточку, чтобы увидеть вопрос
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-
     </div>
   );
 }

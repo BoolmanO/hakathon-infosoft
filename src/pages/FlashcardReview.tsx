@@ -1,5 +1,4 @@
 import { useEffect, useRef, useMemo, useState, type ReactElement } from "react";
-import { ManualCardForm } from "@/components/ManualCardForm";
 import { Markdown } from "@/components/Markdown";
 import { useLearning } from "@/providers/learning";
 import { LEVEL_INTERVALS, EASY_STREAK_TO_LEVEL_UP, clampLevel, clampStreak } from "@/providers/mock/scheduler";
@@ -102,34 +101,6 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
       setPending(false);
     }
   }
-
-
-// TEST
-    async function seedUniqueTestCards(count = 15) {
-    const usedQuestions = new Set<number>();
-    const usedAnswers = new Set<number>();
-
-    const nextUniqueThreeDigit = (used: Set<number>) => {
-      let num: number;
-      do {
-        num = Math.floor(100 + Math.random() * 900);
-      } while (used.has(num));
-      used.add(num);
-      return num;
-    };
-
-    for (let i = 1; i <= count; i++) {
-      const qNum = nextUniqueThreeDigit(usedQuestions);
-      const aNum = nextUniqueThreeDigit(usedAnswers);
-      await learning.addCard({
-        lessonId: lesson?.id,
-        frontMd: `Тестовый вопрос №${i}: код **${qNum}**`,
-        backMd: `Ответ: **${aNum}**`,
-      });
-    }
-  }
-// TEST
-
 
 
 
@@ -343,19 +314,6 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
           )}
         </section>
       )}
-      <ManualCardForm lessonId={lesson?.id} />
-            <div className="flex flex-wrap items-center gap-2">
-        <ManualCardForm lessonId={lesson?.id} />
-        <button
-          type="button"
-          className="control text-xs text-muted hover:text-ink"
-          onClick={() => { void seedUniqueTestCards(lesson?.id, 15); }}
-        >
-          + 15 тестовых карточек
-        </button>
-      </div>
-
-    </div>
-    
+    </div> 
   );
 }
