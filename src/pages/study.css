@@ -8,12 +8,17 @@
   padding: clamp(16px, 4vw, 36px);
   border: 1px solid var(--color-primary-line);
   border-radius: 22px;
-  background: linear-gradient(112deg, var(--color-raised) 8%, var(--color-surface) 52%, var(--color-primary-soft));
-  box-shadow: 0 14px 36px -29px var(--color-primary);
+  background: var(--study-hero-fill, linear-gradient(112deg, var(--color-raised) 8%, var(--color-surface) 52%, var(--color-primary-soft)));
+  box-shadow: var(--study-hero-shadow, 0 14px 36px -29px var(--color-primary));
 }
 
 .study-hero-content { position: relative; z-index: 1; min-width: 0; overflow-wrap: anywhere; }
-.study-hero-art { display: none; position: absolute; width: min(36%, 320px); height: auto; inset-inline-end: 2%; inset-block-start: 50%; translate: 0 -50%; color: var(--color-primary); opacity: .63; }
+.study-hero-art { display: none; position: absolute; width: min(36%, 320px); height: auto; inset-inline-end: 2%; inset-block-start: 50%; translate: 0 -50%; color: var(--study-art-edge, var(--color-primary)); }
+
+.study-art-grid { opacity: var(--study-art-grid, .14); }
+.study-art-outline { opacity: var(--study-art-outline, .38); }
+.study-art-line { opacity: var(--study-art-line, .69); }
+.study-art-point { color: var(--study-art-point, var(--color-primary)); filter: var(--study-art-halo, none); }
 
 .study-eyebrow {
   display: flex;
@@ -73,7 +78,7 @@
 .study-metric-number { font-weight: 650; font-size: 2.25rem; line-height: 1.05; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
 .study-metric-number span { font-size: .65em; color: var(--color-muted); }
 .study-note { font-size: .75rem; color: var(--color-muted); }
-.study-metric-review { border-color: var(--color-tertiary-line); background: linear-gradient(125deg, var(--color-tertiary-soft), var(--color-surface) 82%); }
+.study-metric-review { border-color: var(--color-tertiary-line); background: var(--study-review-fill, linear-gradient(125deg, var(--color-tertiary-soft), var(--color-surface) 82%)); }
 .study-metric-review h2, .study-metric-review .study-inline-link { color: var(--color-tertiary); }
 .study-metric-review-text { font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; }
 .study-inline-link { display: inline-flex; width: fit-content; max-width: 100%; align-items: center; gap: var(--space-6); margin-block-start: var(--space-3); font-size: .8125rem; font-weight: 650; text-underline-offset: 4px; }
@@ -116,7 +121,7 @@
 
 .study-course-card[data-active] {
   border-color: var(--color-primary-line);
-  background: linear-gradient(140deg, var(--color-primary-soft), var(--color-surface) 60%);
+  background: var(--study-course-active-fill, linear-gradient(140deg, var(--color-primary-soft), var(--color-surface) 60%));
 }
 
 .study-course-top, .study-course-meta, .study-course-actions {

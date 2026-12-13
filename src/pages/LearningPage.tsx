@@ -31,14 +31,24 @@ export function LearningPage({
     <div className="study-dashboard">
       <section className="study-hero" aria-labelledby="next-lesson">
         <svg className="study-hero-art" viewBox="0 0 300 210" fill="none" aria-hidden="true">
-          <g stroke="currentColor">
-            <path d="M37 179H269M50 156H279M60 132H285M68 109H290M75 85H283M88 61H275M100 37H266" opacity=".22" />
-            <path d="M60 193L117 25M97 193L147 25M135 193L177 25M173 193L207 25M211 193L237 25M249 193L267 25" opacity=".22" />
-            <circle cx="181" cy="106" r="63" opacity=".34" />
-            <ellipse cx="181" cy="106" rx="90" ry="33" transform="rotate(-30 181 106)" opacity=".55" />
-            <path d="M72 164L134 131L179 143L226 66L267 47" strokeWidth="2" strokeLinejoin="round" />
+          <g stroke="currentColor" vectorEffect="non-scaling-stroke">
+            <g className="study-art-grid">
+              <path d="M37 179H269M50 156H279M60 132H285M68 109H290M75 85H283M88 61H275M100 37H266" />
+              <path d="M60 193L117 25M97 193L147 25M135 193L177 25M173 193L207 25M211 193L237 25M249 193L267 25" />
+            </g>
+            <g className="study-art-outline">
+              <path d="M137 60L189 42L237 73L242 126L210 161L154 170L120 136L119 94Z" />
+              <path d="M145 70L189 54L226 79L231 122L204 150L158 158L131 132L130 97Z" />
+              <path d="M105 75H96V84M239 34H251V46M69 147H58V158M255 161H267V149" />
+            </g>
+            <path className="study-art-line" d="M72 164L134 131L179 143L226 66L267 47" strokeWidth="1.75" strokeLinejoin="miter" />
           </g>
-          <g fill="currentColor"><circle cx="72" cy="164" r="4"/><circle cx="134" cy="131" r="5"/><circle cx="179" cy="143" r="4"/><circle cx="226" cy="66" r="5"/><circle cx="267" cy="47" r="4"/></g>
+          <g className="study-art-line" fill="currentColor">
+            <path d="M72 160L76 164L72 168L68 164ZM134 126L139 131L134 136L129 131ZM179 139L183 143L179 147L175 143Z" />
+          </g>
+          <g className="study-art-point" fill="currentColor">
+            <path d="M226 61L231 66L226 71L221 66ZM267 43L271 47L267 51L263 47Z" />
+          </g>
         </svg>
         <div className="study-hero-content">
           <p className="study-eyebrow"><BookOpen aria-hidden="true" />{course.title}</p>

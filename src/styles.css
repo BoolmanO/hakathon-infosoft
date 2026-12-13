@@ -142,46 +142,59 @@
       --shadow-2: 0 12px 24px -8px rgb(10 8 15 / 0.54), inset 0 -1px 0 rgb(238 217 255 / 0.15);
       --shadow-3: 0 24px 48px -12px rgb(10 8 15 / 0.68), inset 0 -1px 0 rgb(238 217 255 / 0.12);
 
-      --color-canvas: #19131f;
-      --color-rail: #130e18;
-      --color-surface: #261d2d;
-      --color-raised: #302339;
-      --color-ink: #f4ebf3;
-      --color-muted: #c3b2c1;
-      --color-line: #46354a;
-      --color-control-line: #9e7e9f;
-      --color-fill: #382a3f;
-      --color-fill-hover: #47314e;
+      --color-canvas: #14141c;
+      --color-rail: #101017;
+      --color-surface: #1c1c27;
+      --color-raised: #242433;
+      --color-ink: #f0eef5;
+      --color-muted: #b7b3c5;
+      --color-line: #393747;
+      --color-control-line: #807990;
+      --color-fill: #2b293b;
+      --color-fill-hover: #363249;
 
-      --color-primary: #e0b0e8;
-      --color-primary-hover: #edc3f4;
-      --color-primary-foreground: #301436;
-      --color-primary-soft: #3e2846;
-      --color-primary-line: #765280;
+      --color-primary: #c7b2f3;
+      --color-primary-hover: #ddcbff;
+      --color-primary-foreground: #221736;
+      --color-primary-soft: #282239;
+      --color-primary-line: #605077;
 
-      --color-secondary: #96cdbc;
-      --color-secondary-soft: #203833;
-      --color-secondary-line: #46675d;
+      --color-secondary: #9acabd;
+      --color-secondary-soft: #202e30;
+      --color-secondary-line: #3f6260;
 
-      --color-tertiary: #efacc5;
-      --color-tertiary-soft: #422638;
-      --color-tertiary-line: #784963;
+      --color-tertiary: #dda7ba;
+      --color-tertiary-soft: #302430;
+      --color-tertiary-line: #654554;
 
-      --color-quaternary: #e5bf8b;
-      --color-quaternary-soft: #352d24;
-      --color-quaternary-line: #64503a;
+      --color-quaternary: #e2bd91;
+      --color-quaternary-soft: #302922;
+      --color-quaternary-line: #665340;
 
       --color-alarm: #e6b874;
-      --color-alarm-soft: #382d20;
+      --color-alarm-soft: #33291e;
       --color-error: #f0a2aa;
-      --color-error-soft: #412931;
+      --color-error-soft: #3a2831;
       --color-error-foreground: #38191d;
       --color-great: #98cbaa;
-      --color-great-soft: #283a30;
+      --color-great-soft: #25322e;
 
       --color-deco-gold: #be9b6b;
-      --color-deco-steel: #a19ab3;
-      --color-scrim: rgb(12 10 17 / 0.62);
+      --color-deco-steel: #a4a0b3;
+      --color-scrim: rgb(9 9 14 / 0.68);
+
+      /* Low-contrast planes, with light reserved for edges and progress. */
+      --workspace-background: var(--color-canvas);
+      --study-hero-fill: linear-gradient(118deg, #242334, #1d1d2b 61%, #191923);
+      --study-hero-shadow: 0 18px 34px -24px #08080d;
+      --study-art-grid: .15;
+      --study-art-outline: .33;
+      --study-art-line: .88;
+      --study-art-edge: #8e78bc;
+      --study-art-point: #dfcdfd;
+      --study-art-halo: drop-shadow(0 0 2px rgb(191 161 255 / .42));
+      --study-review-fill: linear-gradient(119deg, #292231, var(--color-surface) 84%);
+      --study-course-active-fill: linear-gradient(136deg, #282338, var(--color-surface) 63%);
     }
   }
 
@@ -480,7 +493,7 @@
 @layer components {
   .workspace {
     grid-template-columns: 17rem minmax(0, 1fr);
-    background: radial-gradient(ellipse at 92% 0%, var(--color-primary-soft), transparent 58%) fixed;
+    background: var(--workspace-background, radial-gradient(ellipse at 92% 0%, var(--color-primary-soft), transparent 58%) fixed);
   }
 
   .workspace[data-sidebar-compact="true"] {
