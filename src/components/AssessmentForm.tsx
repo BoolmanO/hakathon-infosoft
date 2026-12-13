@@ -128,7 +128,8 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
               </div>
               <div className="flex flex-wrap gap-(--space-6)">
                 {hasDueMistake && <Button asChild><a href={quizMistakes.practiceHref}><span>Повторить ошибки</span><ArrowRight aria-hidden="true" /></a></Button>}
-                <Button asChild variant="outline"><a href={quizMistakes.browseHref}>Карточки ошибок</a></Button>
+                {(!hasDueMistake || quizMistakes.browseHref !== quizMistakes.practiceHref) &&
+                  <Button asChild variant="outline"><a href={quizMistakes.browseHref}>Карточки ошибок</a></Button>}
               </div>
             </section>
           )}

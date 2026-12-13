@@ -12,9 +12,10 @@ export function WelcomeScreen({ onStart }: { onStart: () => void }) {
         <div className="welcome-copy">
           <h1><img className="welcome-icon" src={appIcon} width={72} height={72} alt="" /> Kerno</h1>
           <p>Учебные материалы, уроки и интервальное повторение в одном приложении.</p>
-          <Button type="button" onClick={onStart}>
-            Начать обучение
-          </Button>
+          <div className="flex flex-wrap gap-(--space-6)">
+            <Button asChild><a href="#/demo">Попробовать демоурок</a></Button>
+            <Button type="button" variant="outline" onClick={onStart}>Начать обучение</Button>
+          </div>
         </div>
 
         <div className="welcome-preview" aria-hidden="true">

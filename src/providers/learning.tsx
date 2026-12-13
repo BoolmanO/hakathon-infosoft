@@ -4,6 +4,7 @@ import type { LessonSourceProvider, LessonStage } from "@/lib/lesson-methodist";
 import type { CoursePlan } from "@/lib/llm";
 import { createMockLearningProvider, type CourseCatalog, type LearningSnapshot } from "./mock/learning";
 import { createPlannedLessons } from "./planned-lessons";
+import { createDemoSnapshot, demoCatalog } from "./demo-course";
 import type { Answers, CourseInfo, ReviewRating } from "./types";
 
 type Engine = ReturnType<typeof createMockLearningProvider>;
@@ -130,6 +131,16 @@ async function openCourse(initial: Engine, options: LearningOptions): Promise<Le
 export async function openPlannedLearning(course: CourseInfo, plan?: CoursePlan, getSources?: LessonSourceProvider): Promise<Learning> {
   const options = createPlannedLessons(course, plan, getSources);
   return openCourse(createMockLearningProvider({ catalog: options.catalog }), options);
+}
+
+let demoInBrowser: Learning | undefined;
+
+/** Demo content is baked into the app. No generator or source lookup is attached. */
+export async function openDemoLearning(): Promise<Learning> {
+  const options = { catalog: demoCatalog };
+  const initial = () => createMockLearningProvider({ catalog: demoCatalog, snapshot: createDemoSnapshot() });
+  if (isTauri()) return openCourse(initial(), options);
+  return demoInBrowser ??= createLearning(initial(), null, options);
 }
 
 export const LearningContext = createContext<Learning | null>(null);

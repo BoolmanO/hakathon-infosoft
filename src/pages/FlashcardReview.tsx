@@ -34,11 +34,12 @@ const faceClassName = "panel col-start-1 row-start-1 review-face flex min-h-52 f
 const faceControlClassName =
   "control inline-flex items-center bg-fill group-hover:bg-fill-hover group-has-[:focus-visible]:underline group-has-[:focus-visible]:underline-offset-4";
 
-export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = false, quick = false }: {
+export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = false, quick = false, demo = false }: {
   queue: Flashcard[];
   lesson?: LessonTopic;
   mistakesOnly?: boolean;
   quick?: boolean;
+  demo?: boolean;
 }): ReactElement {
   const learning = useLearning();
   const reviewSurface = useRef<HTMLElement>(null);
@@ -144,7 +145,7 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
   });
   return (
     <div className="space-y-(--space-12)">
-      {lesson && (
+      {lesson && !demo && (
         <div className="flex flex-wrap items-center justify-between gap-(--space-6) text-sm">
           <h2 className="font-semibold wrap-anywhere">{lesson.title}</h2>
           {mistakesOnly
@@ -152,7 +153,7 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
             : <a href="#/review" className="text-primary underline-offset-4 hover:underline">Все карточки курса</a>}
         </div>
       )}
-      {!lesson && (quick || dueCards.length > 0) && (
+      {!lesson && !demo && (quick || dueCards.length > 0) && (
         <div className="study-session-heading flex flex-wrap items-center justify-between gap-(--space-12)">
           <div className="space-y-(--space-3)">
             <p className="study-eyebrow"><Timer aria-hidden="true" />{quick ? "Короткая сессия" : "На сегодня"}</p>
@@ -287,7 +288,7 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
           </div>
 
           {card.lessonId && (
-            <a href={`#/lesson/${card.lessonId}`} className="mt-(--space-6) inline-block text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
+            <a href={demo ? "#/demo" : `#/lesson/${card.lessonId}`} className="mt-(--space-6) inline-block text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
           )}
           {revealed && !lastOutcome && (
             <div
@@ -347,7 +348,7 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
         </section>
       )}
       <p className="text-sm text-error empty:hidden" role="status">{message}</p>
-      {!mistakesOnly && !quick && <ManualCardForm lessonId={lesson?.id} />}
+      {!mistakesOnly && !quick && !demo && <ManualCardForm lessonId={lesson?.id} />}
     </div>
   );
 }

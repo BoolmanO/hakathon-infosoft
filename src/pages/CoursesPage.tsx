@@ -579,7 +579,12 @@ export function CoursesPage(): ReactElement {
           <h1 className="page-title">Курсы</h1>
           {courses.length > 0 && <p className="text-sm text-muted">Выбери курс, чтобы продолжить с того места, где остановился.</p>}
         </div>
-        {courses.length > 0 && !formOpen && addButton}
+        {courses.length > 0 && !formOpen && (
+          <div className="flex flex-wrap gap-(--space-6)">
+            {addButton}
+            <Button asChild variant="outline"><a href="#/demo">Демоурок</a></Button>
+          </div>
+        )}
       </header>
 
       {loadIssues.length > 0 && (
@@ -601,6 +606,7 @@ export function CoursesPage(): ReactElement {
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-(--space-12)">
             {addButton}
+            <Button asChild variant="outline"><a href="#/demo">Попробовать демоурок</a></Button>
             <a href="#/knowledge" className="text-sm text-secondary underline underline-offset-4">Открыть базу знаний</a>
           </div>
         </section>

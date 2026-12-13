@@ -10,6 +10,7 @@ import { CurrentModule } from "@/components/CurrentModule";
 import { KnowledgeBase } from "@/components/KnowledgeBase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CoursesPage } from "@/pages/CoursesPage";
+import { DemoPage } from "@/pages/DemoPage";
 import { AllReviews } from "@/pages/AllReviews";
 import { FlashcardReviewPage } from "@/pages/FlashcardReview";
 import { LearningPage } from "@/pages/LearningPage";
@@ -90,6 +91,10 @@ function getRoute() {
 function App() {
   const courses = useSyncExternalStore(subscribeCourses, getCourses);
   const selectedId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
+  const route = useSyncExternalStore(subscribeToLocation, getRoute);
+  if (route === "#/demo" || route === "#/demo/review" || route === "#/demo/review/mistakes") {
+    return <DemoPage review={route !== "#/demo"} mistakesOnly={route.endsWith("/mistakes")} />;
+  }
   const planned = courses.find(({ id }) => id === selectedId);
   return planned
     ? <PlannedCourseWorkspace key={planned.id} course={planned} />

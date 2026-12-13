@@ -26,7 +26,7 @@ function lessonBody(lesson: LessonView) {
     : lesson.contentMd;
 }
 
-export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView; focusOnLoad?: boolean }): ReactElement {
+export function LessonPage({ lesson, focusOnLoad = false, demo = false }: { lesson: LessonView; focusOnLoad?: boolean; demo?: boolean }): ReactElement {
   const learning = useLearning();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const proseRef = useRef<HTMLDivElement>(null);
@@ -37,14 +37,14 @@ export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView
   const [outlineStartsOpen] = useState(() => window.matchMedia("(min-width: 1050px)").matches);
   const body = lessonBody(lesson);
   const bookmark = useReadingBookmark(lesson.id, body, proseRef);
-  const reviewHref = `#/review/${lesson.id}`;
+  const reviewHref = demo ? "#/demo/review" : `#/review/${lesson.id}`;
   const lessonCards = learning.getSnapshot().cards.filter(({ lessonId }) => lessonId === lesson.id);
   const hasCards = lessonCards.length > 0;
   const module = learning.getRoadmap().find(({ id }) => id === lesson.moduleId);
   const nextLesson = module?.lessons.find(({ status }) => status === "AVAILABLE") ?? learning.getNextLesson();
   const exam = module?.exam;
   const eligibleExam = exam?.status === "AVAILABLE" || exam?.status === "FAILED";
-  const nextAction = eligibleExam ? { href: `#/exam/${lesson.moduleId}`, label: "К контрольной" }
+  const nextAction = demo ? { href: reviewHref, label: "К карточкам демоурока" } : eligibleExam ? { href: `#/exam/${lesson.moduleId}`, label: "К контрольной" }
     : nextLesson && nextLesson.id !== lesson.id ? { href: `#/lesson/${nextLesson.id}`, label: "Следующий урок" }
     : { href: "#/roadmap", label: "К карте курса" };
   const finished = lesson.status !== "AVAILABLE";
@@ -67,7 +67,8 @@ export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView
       <article className="panel lesson-article" aria-labelledby="lesson-title">
         <header className="lesson-header study-lesson-header">
           <div className="lesson-meta">
-            <a href="#/roadmap" className="study-eyebrow hover:underline"><BookOpen aria-hidden="true" />{lesson.moduleTitle}</a>
+            {demo ? <span className="study-eyebrow"><BookOpen aria-hidden="true" />{lesson.moduleTitle}</span>
+              : <a href="#/roadmap" className="study-eyebrow hover:underline"><BookOpen aria-hidden="true" />{lesson.moduleTitle}</a>}
             <span className="study-chip">Урок {lesson.number}</span>
           </div>
           <h1 className="page-title wrap-anywhere" id="lesson-title" ref={titleRef} tabIndex={-1}>{lesson.title}</h1>
@@ -149,8 +150,8 @@ export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView
             reviewHref={reviewHref}
             quizMistakes={{
               cards: lessonCards.filter(({ sourceType }) => sourceType === "QUIZ_MISTAKE"),
-              browseHref: `#/all-reviews/${lesson.id}/mistakes`,
-              practiceHref: `${reviewHref}/mistakes`,
+              browseHref: demo ? "#/demo/review/mistakes" : `#/all-reviews/${lesson.id}/mistakes`,
+              practiceHref: demo ? "#/demo/review/mistakes" : `${reviewHref}/mistakes`,
             }}
             completionAction={nextButton}
             onSubmit={(answers, attemptId) => learning.submitQuiz(lesson.id, answers, attemptId)}
