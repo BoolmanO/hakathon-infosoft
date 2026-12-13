@@ -1,3 +1,5 @@
+import BookOpen from "lucide-react/icons/book-open";
+import Plus from "lucide-react/icons/plus";
 import {
   useEffect,
   useRef,
@@ -508,6 +510,15 @@ export function CoursesPage(): ReactElement {
   const [openError, setOpenError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<AppCourse | null>(null);
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const addTrigger = useRef<HTMLButtonElement>(null);
+  const restoreAddFocus = useRef(false);
+
+  useEffect(() => {
+    if (!formOpen && restoreAddFocus.current) {
+      restoreAddFocus.current = false;
+      addTrigger.current?.focus();
+    }
+  }, [formOpen]);
 
   async function openForm() {
     setOpenError("");
@@ -522,7 +533,7 @@ export function CoursesPage(): ReactElement {
         normalizeLlmBaseUrl(settings.baseUrl);
         if (!settings.model.trim()) throw new Error();
       } catch {
-        window.location.hash = "#/settings";
+        window.location.hash = "#/settings/course-setup";
         return;
       }
       setFormOpen(true);
@@ -534,6 +545,7 @@ export function CoursesPage(): ReactElement {
   }
 
   function closeForm() {
+    restoreAddFocus.current = true;
     setFormOpen(false);
   }
 
@@ -542,12 +554,37 @@ export function CoursesPage(): ReactElement {
     window.location.hash = "#/learning";
   }
 
+  const addButton = (
+    <Button ref={addTrigger} type="button" className="max-w-full self-start" disabled={opening}
+      onClick={() => { void openForm(); }}>
+      <Plus aria-hidden="true" />
+      {opening ? "Проверяем настройки…" : "Добавить курс"}
+    </Button>
+  );
+
   return (
     <div className="flex w-full flex-col gap-(--space-24)">
-      <header className="space-y-(--space-6)">
-        <h1 className="page-title">Курсы</h1>
-        {courses.length === 0 && <p className="text-sm text-muted">Добавьте первый курс.</p>}
+      <header className="flex flex-wrap items-start justify-between gap-(--space-12)">
+        <div className="min-w-0 space-y-(--space-6)">
+          <h1 className="page-title">Курсы</h1>
+          {courses.length > 0 && <p className="text-sm text-muted">Открой курс, чтобы продолжить обучение.</p>}
+        </div>
+        {courses.length > 0 && !formOpen && addButton}
       </header>
+
+      {courses.length === 0 && !formOpen && (
+        <section className="course-empty panel grid justify-items-start gap-(--space-12)" aria-labelledby="first-course-title">
+          <span className="course-empty-icon" aria-hidden="true"><BookOpen /></span>
+          <div className="min-w-0 space-y-(--space-6)">
+            <h2 id="first-course-title" className="text-lg font-semibold">Создай первый курс</h2>
+            <p className="max-w-[44ch] text-sm text-muted">Укажи тему или выбери материалы. Kerno предложит план уроков, который можно проходить в своём темпе.</p>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-(--space-12)">
+            {addButton}
+            <a href="#/knowledge" className="text-sm text-secondary underline underline-offset-4">Открыть базу знаний</a>
+          </div>
+        </section>
+      )}
 
       {courses.length > 0 && (
         <ul className="w-full space-y-(--space-12) text-left">
@@ -599,18 +636,8 @@ export function CoursesPage(): ReactElement {
         </ul>
       )}
 
-      {formOpen ? (
-        <AddCourseForm onClose={closeForm} />
-      ) : (
-        <Button
-          type="button"
-          className="self-start"
-          disabled={opening}
-          onClick={() => { void openForm(); }}
-        >
-          Добавить курс
-        </Button>
-      )}
+      {formOpen && <AddCourseForm onClose={closeForm} />}
+      {opening && <p role="status" className="sr-only">Проверяем настройки провайдера ИИ.</p>}
 
       {openError && <p role="alert" className="text-sm text-error">{openError}</p>}
 

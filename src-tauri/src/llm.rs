@@ -1,3 +1,4 @@
+use reqwest::{header::RETRY_AFTER, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
@@ -6,6 +7,40 @@ use tauri::State;
 use tauri_plugin_sql::{DbInstances, DbPool};
 
 const DATABASE: &str = "sqlite:kerno.db";
+const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(3);
+const MAX_RATE_LIMIT_RETRY_DELAY: Duration = Duration::from_secs(15);
+
+fn retry_delay(status: StatusCode, retry_after: Option<&str>) -> Option<Duration> {
+    match status {
+        StatusCode::TOO_MANY_REQUESTS => {
+            let Some(retry_after) = retry_after else {
+                return Some(DEFAULT_RETRY_DELAY);
+            };
+            // Only retry automatically if we can honor the server's wait without
+            // keeping the UI waiting too long. Do not retry early on HTTP dates
+            // or on an unparseable value.
+            let delay = Duration::from_secs(retry_after.trim().parse::<u64>().ok()?);
+            (delay <= MAX_RATE_LIMIT_RETRY_DELAY).then_some(delay)
+        }
+        StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT => {
+            Some(DEFAULT_RETRY_DELAY)
+        }
+        _ => None,
+    }
+}
+
+fn rate_limit_message(retry_after: Option<&str>) -> String {
+    let wait = retry_after
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .map_or_else(
+            || "Дай провайдеру время и попробуй снова.".to_owned(),
+            |seconds| format!("Провайдер просит подождать {seconds} сек."),
+        );
+    format!(
+        "Провайдер ограничил запросы (429). {wait} Если лимит не снимается, проверь квоту модели."
+    )
+}
 
 fn http_error(error: impl std::fmt::Display) -> String {
     eprintln!("Kerno LLM http: {error}");
@@ -105,13 +140,20 @@ pub async fn llm_chat(
         };
         let retry = request.try_clone();
         let response = request.send().await;
-        let temporary = match &response {
-            Ok(reply) => matches!(reply.status().as_u16(), 429 | 502 | 503 | 504),
-            Err(error) => error.is_connect(),
+        let delay = match &response {
+            Ok(reply) => retry_delay(
+                reply.status(),
+                reply
+                    .headers()
+                    .get(RETRY_AFTER)
+                    .map(|value| value.to_str().unwrap_or_default()),
+            ),
+            Err(error) if error.is_connect() => Some(DEFAULT_RETRY_DELAY),
+            Err(_) => None,
         };
-        let response = match (temporary, retry) {
-            (true, Some(retry)) => {
-                tokio::time::sleep(Duration::from_secs(3)).await;
+        let response = match (delay, retry) {
+            (Some(delay), Some(retry)) => {
+                tokio::time::sleep(delay).await;
                 retry.send().await
             }
             _ => response,
@@ -119,7 +161,15 @@ pub async fn llm_chat(
         .map_err(http_error)?;
 
         let status = response.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED {
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(rate_limit_message(
+                response
+                    .headers()
+                    .get(RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok()),
+            ));
+        }
+        if status == StatusCode::UNAUTHORIZED {
             let message = if token.is_empty() {
                 "Провайдер ИИ требует токен API (401). Добавь его в настройках Kerno."
             } else {
@@ -156,7 +206,7 @@ pub async fn llm_chat(
         last_error = format!("Провайдер ответил ошибкой {status} по адресу {endpoint}: {detail}");
 
         // При 404 проверяем запасной вариант базового адреса.
-        if status != reqwest::StatusCode::NOT_FOUND || index + 1 == candidates.len() {
+        if status != StatusCode::NOT_FOUND || index + 1 == candidates.len() {
             break;
         }
     }
@@ -185,5 +235,61 @@ fn snippet(raw: &str) -> String {
         format!("{short}…")
     } else {
         short
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn honors_short_retry_after_and_preserves_default_when_absent() {
+        let status = StatusCode::TOO_MANY_REQUESTS;
+        assert_eq!(
+            retry_delay(status, Some(" 7 ")),
+            Some(Duration::from_secs(7))
+        );
+        assert_eq!(retry_delay(status, Some("0")), Some(Duration::ZERO));
+        assert_eq!(
+            retry_delay(status, Some("15")),
+            Some(MAX_RATE_LIMIT_RETRY_DELAY)
+        );
+        assert_eq!(retry_delay(status, None), Some(DEFAULT_RETRY_DELAY));
+    }
+
+    #[test]
+    fn does_not_retry_before_long_or_unparseable_retry_after() {
+        let status = StatusCode::TOO_MANY_REQUESTS;
+        for value in [
+            "16",
+            "86400",
+            "",
+            "invalid",
+            "Wed, 21 Oct 2037 07:28:00 GMT",
+        ] {
+            assert_eq!(retry_delay(status, Some(value)), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn retains_existing_retry_policy_for_other_statuses() {
+        for status in [
+            StatusCode::BAD_GATEWAY,
+            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::GATEWAY_TIMEOUT,
+        ] {
+            assert_eq!(retry_delay(status, None), Some(DEFAULT_RETRY_DELAY));
+        }
+        assert_eq!(retry_delay(StatusCode::UNAUTHORIZED, None), None);
+        assert_eq!(retry_delay(StatusCode::NOT_FOUND, None), None);
+    }
+
+    #[test]
+    fn rate_limit_message_includes_wait_and_quota_guidance() {
+        let error = rate_limit_message(Some("60"));
+        assert!(error.contains("429"));
+        assert!(error.contains("60 сек."));
+        assert!(error.contains("квоту"));
+        assert!(!rate_limit_message(Some("invalid")).contains("invalid"));
     }
 }

@@ -338,7 +338,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
             />)}
         {page === "all-reviews" && course && <AllReviews now={now} />}
         {page === "stats" && course && <ReviewStats now={now} />}
-        {page === "settings" && <Settings />}
+        {page === "settings" && <Settings key={entityId ?? "settings"} courseSetup={entityId === "course-setup"} />}
         {page === "knowledge" && (
           <KnowledgeBase key={course?.id ?? "library"} courseId={course?.id} />
         )}

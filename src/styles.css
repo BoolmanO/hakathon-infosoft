@@ -507,6 +507,24 @@
     letter-spacing: -0.035em;
   }
 
+  .course-empty {
+    border-inline-start: 3px solid var(--color-primary);
+    background: linear-gradient(125deg, var(--color-primary-soft), transparent 68%), var(--color-surface);
+  }
+
+  .course-empty-icon {
+    display: grid;
+    width: 2.5rem;
+    height: 2.5rem;
+    place-items: center;
+    border: 1px solid var(--color-primary-line);
+    border-radius: var(--radius-8);
+    background: var(--color-raised);
+    color: var(--color-primary);
+  }
+
+  .course-empty-icon svg { width: 1.25rem; height: 1.25rem; }
+
   .course-row {
     background: var(--color-surface);
   }
@@ -727,6 +745,11 @@
 
 @media (max-height: 380px) {
   .sidebar-module { display: none; }
+  .workspace-rail .sidebar-row { min-height: 28px; padding-block: 0; }
+  .workspace-main:has(.course-empty) { padding-block-start: var(--space-12); }
+  .workspace-main:has(.course-empty) > div { gap: var(--space-12); }
+  .course-empty { gap: var(--space-6); }
+  .course-empty .course-empty-icon { display: none; }
 }
 
 @layer components {
