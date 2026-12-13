@@ -4,9 +4,20 @@ import { Button } from "@/components/ui/button";
 import { useLearning } from "@/providers/learning";
 import type { AssessmentView, RoadmapModule } from "@/providers/types";
 
+const examDraftKey = (examId: string, variant: number) => `kerno.exam-draft:${examId}:${variant}`;
+
+function initialVariant(examId: string, attempts: number): number {
+  try {
+    if (localStorage.getItem(examDraftKey(examId, attempts))) return attempts;
+  } catch {
+    // When storage is unavailable, the last completed attempt remains accessible.
+  }
+  return Math.max(0, attempts - 1);
+}
+
 function PlannedAssessment({ moduleId, examId }: { moduleId: string; examId: string }): ReactElement {
   const learning = useLearning();
-  const [variant, setVariant] = useState(() => Math.max(0, learning.getAttempts(examId).length - 1));
+  const [variant, setVariant] = useState(() => initialVariant(examId, learning.getAttempts(examId).length));
   const [assessment, setAssessment] = useState<AssessmentView>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -38,6 +49,7 @@ function PlannedAssessment({ moduleId, examId }: { moduleId: string; examId: str
     <AssessmentForm
       key={variant}
       assessment={assessment}
+      draftKey={examDraftKey(examId, variant)}
       previous={learning.getAttempts(examId)[variant]}
       onSubmit={(answers, attemptId) => learning.submitExam(moduleId, assessment.questions.map(({ id }) => id), answers, attemptId)}
       onRetry={() => {
@@ -64,6 +76,7 @@ export function ModuleExam({ module, planned = false }: { module?: RoadmapModule
       ) : assessment && (
         <AssessmentForm
           assessment={assessment}
+          draftKey={examDraftKey(assessment.id, 0)}
           previous={attempts.at(-1)}
           onSubmit={(answers, attemptId) => learning.submitExam(module.id, assessment.questions.map(({ id }) => id), answers, attemptId)}
         />

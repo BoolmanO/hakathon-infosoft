@@ -31,6 +31,7 @@ import { openPlannedLearning } from "@/providers/learning";
 import {
   addCourse,
   getCourses,
+  getCourseLoadIssues,
   getSelectedCourseId,
   removeCourse,
   selectCourse,
@@ -511,6 +512,7 @@ function DeleteCourseDialog({
 
 export function CoursesPage(): ReactElement {
   const courses = useSyncExternalStore(subscribeCourses, getCourses);
+  const loadIssues = useSyncExternalStore(subscribeCourses, getCourseLoadIssues);
   const selectedId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
   const [formOpen, setFormOpen] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -579,6 +581,16 @@ export function CoursesPage(): ReactElement {
         </div>
         {courses.length > 0 && !formOpen && addButton}
       </header>
+
+      {loadIssues.length > 0 && (
+        <details className="panel border-quaternary-line bg-quaternary-soft text-sm">
+          <summary className="cursor-pointer font-semibold">Не удалось открыть некоторые курсы ({loadIssues.length})</summary>
+          <p className="mt-(--space-6) text-muted">Их записи не удалены. Остальные курсы доступны; после исправления данных перезапусти Kerno.</p>
+          <ul className="mt-(--space-6) list-disc pl-(--space-24)">
+            {loadIssues.map(({ id, title }) => <li className="wrap-anywhere" key={id}>{title}</li>)}
+          </ul>
+        </details>
+      )}
 
       {courses.length === 0 && !formOpen && (
         <section className="course-empty panel grid justify-items-start gap-(--space-12)" aria-labelledby="first-course-title">

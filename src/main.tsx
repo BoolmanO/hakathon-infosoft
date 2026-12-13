@@ -25,7 +25,9 @@ import type { LearningSnapshot } from "@/providers/mock/learning";
 import { Settings } from "@/pages/Settings";
 import { getLessonSources } from "@/lib/rag-runtime";
 import appIcon from "@/assets/kerno-icon.png";
+import "katex/dist/katex.min.css";
 import "./styles.css";
+import "./components/lesson-diagram.css";
 
 const sections = [
   { id: "courses", href: "#/courses", Icon: Layers, iconColor: "text-primary" },

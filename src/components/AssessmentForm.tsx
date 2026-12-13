@@ -70,7 +70,7 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (draftKey && !answeredCount) {
+    if (!answeredCount) {
       setError("Ответь хотя бы на один вопрос.");
       return;
     }
