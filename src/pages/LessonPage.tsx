@@ -34,7 +34,8 @@ export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView
   const [outlineStartsOpen] = useState(() => window.matchMedia("(min-width: 1050px)").matches);
   const body = lessonBody(lesson);
   const reviewHref = `#/review/${lesson.id}`;
-  const hasCards = learning.getSnapshot().cards.some(({ lessonId }) => lessonId === lesson.id);
+  const lessonCards = learning.getSnapshot().cards.filter(({ lessonId }) => lessonId === lesson.id);
+  const hasCards = lessonCards.length > 0;
   const module = learning.getRoadmap().find(({ id }) => id === lesson.moduleId);
   const nextLesson = module?.lessons.find(({ status }) => status === "AVAILABLE") ?? learning.getNextLesson();
   const exam = module?.exam;
@@ -137,6 +138,11 @@ export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView
             previous={previous}
             draftKey={`kerno.quiz-draft:${lesson.quiz.id}`}
             reviewHref={reviewHref}
+            quizMistakes={{
+              cards: lessonCards.filter(({ sourceType }) => sourceType === "QUIZ_MISTAKE"),
+              browseHref: `#/all-reviews/${lesson.id}/mistakes`,
+              practiceHref: `${reviewHref}/mistakes`,
+            }}
             completionAction={nextButton}
             onSubmit={(answers, attemptId) => learning.submitQuiz(lesson.id, answers, attemptId)}
           />

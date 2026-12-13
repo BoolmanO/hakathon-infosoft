@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Markdown } from "@/components/Markdown";
 import { useLearning } from "@/providers/learning";
 import { EASY_STREAK_TO_LEVEL_UP, clampLevel, clampStreak } from "@/providers/mock/scheduler";
-import type { CardSource, Flashcard } from "@/providers/types";
+import type { CardSource, Flashcard, LessonTopic } from "@/providers/types";
 
 const sources: Record<CardSource, string> = {
   LESSON_THESIS: "Тезис урока",
@@ -118,10 +118,12 @@ function CardForm({
   );
 }
 
-export function AllReviews({ now }: { now: Date }): ReactElement {
+export function AllReviews({ now, mistakeLesson }: { now: Date; mistakeLesson?: LessonTopic }): ReactElement {
   const learning = useLearning();
   const snapshot = learning.getSnapshot();
-  const cards = snapshot.cards;
+  const cards = useMemo(() => mistakeLesson
+    ? snapshot.cards.filter(({ lessonId, sourceType }) => lessonId === mistakeLesson.id && sourceType === "QUIZ_MISTAKE")
+    : snapshot.cards, [snapshot.cards, mistakeLesson]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string>();
@@ -171,14 +173,21 @@ export function AllReviews({ now }: { now: Date }): ReactElement {
 
   return (
     <div className="space-y-4">
+      {mistakeLesson && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold wrap-anywhere">{mistakeLesson.title}</h2>
+          <a href={`#/lesson/${mistakeLesson.id}`} className="text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
+        </div>
+      )}
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-muted tabular-nums">
         <p role="status">
-          Всего {cards.length} · к повторению {dueCount} · своих {manualCount}
+          Всего {cards.length} · к повторению {dueCount}{!mistakeLesson && ` · своих ${manualCount}`}
         </p>
-        <Button type="button" onClick={() => { setAdding((value) => !value); setEditingId(undefined); }}>
-          <Plus aria-hidden="true" />
-          {adding ? "Свернуть форму" : "Добавить карточку"}
-        </Button>
+        {mistakeLesson ? dueCount > 0 && <Button asChild><a href={`#/review/${mistakeLesson.id}/mistakes`}>Повторить ошибки</a></Button>
+          : <Button type="button" onClick={() => { setAdding((value) => !value); setEditingId(undefined); }}>
+              <Plus aria-hidden="true" />
+              {adding ? "Свернуть форму" : "Добавить карточку"}
+            </Button>}
       </div>
 
       {adding && (
@@ -198,7 +207,7 @@ export function AllReviews({ now }: { now: Date }): ReactElement {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1" role="group" aria-label="Фильтр карточек">
-          {filters.map(({ id, label }) => (
+          {filters.filter(({ id }) => !mistakeLesson || id === "all" || id === "due").map(({ id, label }) => (
             <button
               key={id}
               type="button"
@@ -224,7 +233,8 @@ export function AllReviews({ now }: { now: Date }): ReactElement {
       {visible.length === 0 ? (
         <section className="panel px-5 py-9 text-center text-sm text-muted">
           {cards.length === 0
-            ? "Карточек пока нет. Добавьте свою или пройдите урок — карточки появятся автоматически."
+            ? mistakeLesson ? "В этом уроке нет сохранённых ошибок мини-теста."
+              : "Карточек пока нет. Добавьте свою или пройдите урок — карточки появятся автоматически."
             : "Под эти условия карточки не подошли."}
         </section>
       ) : (

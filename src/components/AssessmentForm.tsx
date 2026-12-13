@@ -1,8 +1,11 @@
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Layers from "lucide-react/icons/layers";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { AssessmentQuestion } from "@/components/AssessmentQuestion";
 import { Markdown } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
-import type { Answers, AssessmentResult, AssessmentView } from "@/providers/types";
+import { mistakeCardId } from "@/providers/mistake-cards";
+import type { Answers, AssessmentResult, AssessmentView, Flashcard } from "@/providers/types";
 
 type AssessmentFormProps = {
   assessment: AssessmentView;
@@ -11,6 +14,7 @@ type AssessmentFormProps = {
   onRetry?: () => void;
   draftKey?: string;
   completionAction?: ReactNode;
+  quizMistakes?: { cards: readonly Flashcard[]; browseHref: string; practiceHref: string };
   onSubmit: (answers: Answers, attemptId: string) => Promise<AssessmentResult>;
 };
 
@@ -40,7 +44,7 @@ function saveDraft(key: string | undefined, answers: Answers) {
   }
 }
 
-export function AssessmentForm({ assessment, previous, reviewHref = "#/review", onRetry, onSubmit, draftKey, completionAction }: AssessmentFormProps): ReactElement {
+export function AssessmentForm({ assessment, previous, reviewHref = "#/review", onRetry, onSubmit, draftKey, completionAction, quizMistakes }: AssessmentFormProps): ReactElement {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
@@ -51,6 +55,15 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
   const [error, setError] = useState("");
   const errorRef = useRef<HTMLParagraphElement>(null);
   const answeredCount = assessment.questions.filter(({ id }) => answers[id]?.trim()).length;
+  const savedMistakes = quizMistakes && result ? new Map(result.answers.flatMap(({ questionId, answered, correct }) => {
+    if (!answered || correct) return [];
+    const card = quizMistakes.cards.find(({ id }) => id === mistakeCardId("QUIZ_MISTAKE", result.assessmentId, questionId));
+    return card ? [[questionId, card] as const] : [];
+  })) : undefined;
+  const newMistakes = savedMistakes && result
+    ? [...savedMistakes.values()].filter(({ id }) => result.addedCardIds.includes(id)).length : 0;
+  const existingMistakes = (savedMistakes?.size ?? 0) - newMistakes;
+  const hasDueMistake = [...(savedMistakes?.values() ?? [])].some(({ schedule }) => Date.parse(schedule.dueAt) <= Date.now());
 
   useEffect(() => {
     if (!result) saveDraft(draftKey, answers);
@@ -103,10 +116,26 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
               Верных ответов: {result.answers.filter(({ correct }) => correct).length} из {result.answers.length}
             </p>
           )}
-          {(result.addedCardIds.length > 0 || (result.passed && completionAction)) && (
+          {quizMistakes && Boolean(savedMistakes?.size) && (
+            <section className="space-y-(--space-12) rounded-16 border border-tertiary-line bg-tertiary-soft p-(--space-12)" aria-label="Карточки из ошибок">
+              <div className="space-y-(--space-3)">
+                <p className="flex items-center gap-(--space-6) font-semibold text-tertiary">
+                  <Layers className="size-4 shrink-0" aria-hidden="true" /> Ошибки сохранены в карточках
+                </p>
+                <p className="text-sm text-muted">
+                  {[newMistakes ? `Новых: ${newMistakes}` : "", existingMistakes ? `Уже были в колоде: ${existingMistakes}` : ""].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-(--space-6)">
+                {hasDueMistake && <Button asChild><a href={quizMistakes.practiceHref}><span>Повторить ошибки</span><ArrowRight aria-hidden="true" /></a></Button>}
+                <Button asChild variant="outline"><a href={quizMistakes.browseHref}>Карточки ошибок</a></Button>
+              </div>
+            </section>
+          )}
+          {((result.addedCardIds.length > 0 && !savedMistakes?.size) || (result.passed && completionAction)) && (
             <div className="lesson-actions">
               {result.passed && completionAction}
-              {result.addedCardIds.length > 0 && (
+              {result.addedCardIds.length > 0 && !savedMistakes?.size && (
                 <a href={reviewHref} className="lesson-text-action text-tertiary">
                   К повторению · добавлено карточек {result.addedCardIds.length}
                 </a>
@@ -118,9 +147,16 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
               <li key={answer.questionId} className="space-y-(--space-6) border-t border-line pt-(--space-12)">
                 {draftKey && <p className="text-xs font-medium text-muted">Вопрос {index + 1}</p>}
                 <Markdown>{answer.promptMd}</Markdown>
-                <p className={answer.correct ? "text-great" : "text-alarm"}>
-                  {answer.correct ? "Верно" : answer.answered ? "Ошибка" : "Без ответа"}
-                </p>
+                <div className="flex flex-wrap items-baseline gap-(--space-6)">
+                  <p className={answer.correct ? "text-great" : "text-alarm"}>
+                    {answer.correct ? "Верно" : answer.answered ? "Ошибка" : "Без ответа"}
+                  </p>
+                  {savedMistakes?.has(answer.questionId) && (
+                    <span className="rounded-8 bg-tertiary-soft px-(--space-6) py-(--space-3) text-xs font-medium text-tertiary">
+                      {result.addedCardIds.includes(savedMistakes.get(answer.questionId)!.id) ? "Новая карточка" : "Уже в карточках"}
+                    </span>
+                  )}
+                </div>
                 {answer.answered && (
                   <div className="text-sm text-muted">
                     <p>Твой ответ</p>
@@ -155,6 +191,7 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
             <p>Порог зачёта {assessment.passingPercent}%</p>
             {draftKey && <p aria-live="polite">Отвечено {answeredCount} из {assessment.questions.length}</p>}
           </div>
+          {quizMistakes && <p className="text-sm text-muted">Неверные ответы автоматически попадут в карточки. Пропущенные вопросы карточек не создают.</p>}
           <fieldset className="min-w-0 space-y-(--space-12)" disabled={pending}>
             {assessment.questions.map((question, index) => (
               <AssessmentQuestion key={question.id} question={question} answer={answers[question.id] ?? ""}

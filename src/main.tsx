@@ -136,7 +136,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
   const narrow = useSyncExternalStore(subscribeToNarrowWindow, isNarrowWindow);
   const compact = narrow || sidebarCollapsed;
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
-  const [, section, entityId] = route.split("/");
+  const [, section, entityId, scope] = route.split("/");
   const page = !section ? "welcome"
     : section === "diagnostics" ? "learning"
     : Object.hasOwn(pageTitles, section) ? section as keyof typeof pageTitles
@@ -161,7 +161,9 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
     : null;
   const topicById = (id: string) => modules.flatMap(({ lessons }) => lessons).find((topic) => topic.id === id);
   const selectedLesson = entityId ? topicById(entityId) : currentLesson;
-  const reviewLesson = page === "review" && entityId ? topicById(entityId) : undefined;
+  const reviewLesson = (page === "review" || page === "all-reviews") && entityId ? topicById(entityId) : undefined;
+  const quizMistakesOnly = Boolean(reviewLesson) && scope === "mistakes";
+  const reviewHeading = quizMistakesOnly ? "Ошибки мини-теста" : page !== "welcome" ? pageTitles[page] : "";
   const [, setClockTick] = useState(0);
   const now = new Date();
   const queue = learning?.listDueCards(now) ?? [];
@@ -291,7 +293,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
           </a>
         )}
         {page !== "courses" && page !== "knowledge" && (page !== "lesson" || !course) && (
-          <h1 className="page-title mb-(--space-24) wrap-break-word">{pageTitles[page]}</h1>
+          <h1 className="page-title mb-(--space-24) wrap-break-word">{reviewHeading}</h1>
         )}
         {needsCourse && !course && (
           <section className="panel space-y-(--space-12)">
@@ -305,7 +307,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
               <a href="#/review" aria-current={page === "review" && !entityId ? "page" : undefined}>К повторению</a>
             </Button>
             <Button asChild variant={page === "all-reviews" ? "default" : "outline"}>
-              <a href="#/all-reviews" aria-current={page === "all-reviews" ? "page" : undefined}>Все карточки</a>
+              <a href="#/all-reviews" aria-current={page === "all-reviews" && !entityId ? "page" : undefined}>Все карточки</a>
             </Button>
             <Button asChild variant={page === "stats" ? "default" : "outline"}>
               <a href="#/stats" aria-current={page === "stats" ? "page" : undefined}>Статистика</a>
@@ -335,11 +337,15 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
         {page === "exam" && course && <ModuleExam key={entityId} module={modules.find(({ id }) => id === entityId)} planned />}
         {page === "review" && course && (entityId && !reviewLesson
           ? <a href="#/review" className="text-sm text-primary underline">Урок не найден. Все карточки курса</a>
-          : <FlashcardReviewPage key={reviewLesson?.id ?? course.id}
-              queue={reviewLesson ? queue.filter(({ lessonId }) => lessonId === reviewLesson.id) : queue}
+          : <FlashcardReviewPage key={route}
+              queue={reviewLesson ? queue.filter(({ lessonId, sourceType }) => lessonId === reviewLesson.id
+                && (!quizMistakesOnly || sourceType === "QUIZ_MISTAKE")) : queue}
               lesson={reviewLesson}
+              mistakesOnly={quizMistakesOnly}
             />)}
-        {page === "all-reviews" && course && <AllReviews now={now} />}
+        {page === "all-reviews" && course && (entityId && !reviewLesson
+          ? <a href="#/all-reviews" className="text-sm text-primary underline">Урок не найден. Все карточки курса</a>
+          : <AllReviews key={route} now={now} mistakeLesson={quizMistakesOnly ? reviewLesson : undefined} />)}
         {page === "stats" && course && <ReviewStats now={now} />}
         {page === "settings" && <Settings key={entityId ?? "settings"} courseSetup={entityId === "course-setup"} />}
         {page === "knowledge" && (

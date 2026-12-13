@@ -46,7 +46,11 @@ const faceClassName = "panel col-start-1 row-start-1 review-face flex min-h-52 f
 const faceControlClassName =
   "control inline-flex items-center bg-fill group-hover:bg-fill-hover group-has-[:focus-visible]:underline group-has-[:focus-visible]:underline-offset-4";
 
-export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; lesson?: LessonTopic }): ReactElement {
+export function FlashcardReviewPage({ queue, lesson, mistakesOnly = false }: {
+  queue: Flashcard[];
+  lesson?: LessonTopic;
+  mistakesOnly?: boolean;
+}): ReactElement {
   const learning = useLearning();
   const [revealedId, setRevealedId] = useState<string>();
   const [reviewed, setReviewed] = useState(0);
@@ -150,7 +154,9 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
       {lesson && (
         <div className="flex flex-wrap items-center justify-between gap-(--space-6) text-sm">
           <h2 className="font-semibold wrap-anywhere">{lesson.title}</h2>
-          <a href="#/review" className="text-primary underline-offset-4 hover:underline">Все карточки курса</a>
+          {mistakesOnly
+            ? <a href={`#/all-reviews/${lesson.id}/mistakes`} className="text-primary underline-offset-4 hover:underline">Карточки ошибок</a>
+            : <a href="#/review" className="text-primary underline-offset-4 hover:underline">Все карточки курса</a>}
         </div>
       )}
       <div className="mb-(--space-6) flex items-center justify-between gap-(--space-6) text-sm text-muted tabular-nums">
@@ -338,7 +344,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
         </section>
       )}
       <p className="text-sm text-error empty:hidden" role="status">{message}</p>
-      <ManualCardForm lessonId={lesson?.id} />
+      {!mistakesOnly && <ManualCardForm lessonId={lesson?.id} />}
     </div>
   );
 }
