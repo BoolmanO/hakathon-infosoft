@@ -239,3 +239,21 @@
   .study-document-row { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding-block: var(--space-6); }
   .study-document-row > :last-child { grid-column: 2; }
 }
+
+.study-bookmark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6) var(--space-12);
+  min-width: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--color-primary-line);
+  border-radius: var(--radius-8);
+  background: var(--color-primary-soft);
+}
+.study-bookmark button { max-width: 100%; }
+.lesson-prose > .markdown > [tabindex="-1"]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px var(--color-primary);
+}

@@ -1,8 +1,11 @@
 import ArrowDown from "lucide-react/icons/arrow-down";
 import BookOpen from "lucide-react/icons/book-open";
+import BookmarkCheck from "lucide-react/icons/bookmark-check";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { AssessmentForm } from "@/components/AssessmentForm";
 import { Markdown } from "@/components/Markdown";
+import { LessonSources } from "@/components/LessonSources";
+import { useReadingBookmark } from "@/components/useReadingBookmark";
 import { Button } from "@/components/ui/button";
 import { useLearning } from "@/providers/learning";
 import type { LessonView } from "@/providers/types";
@@ -33,6 +36,7 @@ export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView
   const [sections, setSections] = useState<HTMLHeadingElement[]>([]);
   const [outlineStartsOpen] = useState(() => window.matchMedia("(min-width: 1050px)").matches);
   const body = lessonBody(lesson);
+  const bookmark = useReadingBookmark(lesson.id, body, proseRef);
   const reviewHref = `#/review/${lesson.id}`;
   const lessonCards = learning.getSnapshot().cards.filter(({ lessonId }) => lessonId === lesson.id);
   const hasCards = lessonCards.length > 0;
@@ -67,6 +71,18 @@ export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView
             <span className="study-chip">Урок {lesson.number}</span>
           </div>
           <h1 className="page-title wrap-anywhere" id="lesson-title" ref={titleRef} tabIndex={-1}>{lesson.title}</h1>
+          {bookmark.hasBookmark && (
+            <div className="study-bookmark">
+              <p className="study-eyebrow"><BookmarkCheck aria-hidden="true" />Место чтения сохранено</p>
+              <div className="flex flex-wrap gap-(--space-6)">
+                <Button type="button" onClick={bookmark.resume}>Продолжить чтение</Button>
+                <Button type="button" variant="outline" onClick={() => {
+                  bookmark.reset();
+                  focusLessonTarget(titleRef.current);
+                }}>Начать сначала</Button>
+              </div>
+            </div>
+          )}
           {finished && (
             <p className="text-sm font-medium text-great">
               {lesson.status === "COMPLETED" ? "Урок пройден" : "Зачтён диагностикой"}
@@ -118,15 +134,8 @@ export function LessonPage({ lesson, focusOnLoad = false }: { lesson: LessonView
               <Markdown format={lesson.format} lesson>{body}</Markdown>
             </div>
 
-            {hasSources && (
-              <section className="lesson-sources space-y-(--space-6) text-sm" aria-labelledby="lesson-sources">
-                <h2 id="lesson-sources" ref={sourcesRef} tabIndex={-1} className="font-semibold text-secondary">Источники</h2>
-                <ul className="list-disc space-y-(--space-3) pl-(--space-24) text-muted">
-                  {lesson.citations?.map(({ id, filename, page }) => (
-                    <li key={id} className="wrap-anywhere">{filename}{page !== undefined ? `, стр. ${page}` : ""}</li>
-                  ))}
-                </ul>
-              </section>
+            {lesson.citations && lesson.citations.length > 0 && (
+              <LessonSources courseId={learning.getCourse().id} citations={lesson.citations} headingRef={sourcesRef} />
             )}
           </div>
         </div>

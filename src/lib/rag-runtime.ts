@@ -4,6 +4,8 @@ import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { chat } from "./llm";
 import { importDocument, type AtomicDocumentStore, type PreparedDocument } from "../services/rag/importDocuments";
 import { createLessonSourceProvider } from "../services/rag/lessonSources";
+import { readCitationExcerpt } from "../services/rag/citationExcerpt";
+import type { LessonCitation } from "../providers/types";
 import { parseFile } from "../services/rag/parser";
 import { collectPlanningSources, type PlanningSource } from "../services/rag/planningSources";
 import type { ParsedChunk, RequestPdfOcr } from "../services/rag/parser";
@@ -232,3 +234,7 @@ export const getLessonSources = createLessonSourceProvider(
   { select: (query, values) => database().select(query, values) },
   (messages) => chat(messages, "fast"),
 );
+
+export function getCitationExcerpt(courseId: string, citation: LessonCitation): Promise<string | null> {
+  return readCitationExcerpt({ select: (query, values) => database().select(query, values) }, courseId, citation);
+}
