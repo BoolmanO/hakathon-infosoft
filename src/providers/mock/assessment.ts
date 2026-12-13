@@ -1,4 +1,5 @@
 import type { Answers, AssessmentResult, AssessmentView, Question, QuestionView } from "../types";
+import { matchesShortAnswer } from "../short-answer";
 
 export type Assessment = Omit<AssessmentView, "questions"> & { questions: Question[] };
 
@@ -6,22 +7,18 @@ export function questionView(question: Question): QuestionView {
   const { id, kind, promptMd } = question;
   return kind === "choice"
     ? { id, kind, promptMd, options: question.options }
-    : { id, kind, promptMd };
+    : { id, kind, promptMd, answerMode: question.answerMode };
 }
 
 export function assessmentView(assessment: Assessment): AssessmentView {
   return { ...assessment, questions: assessment.questions.map(questionView) };
 }
 
-function normalizeAnswer(answer: string) {
-  return answer.normalize("NFKC").trim().replace(/\s+/g, " ");
-}
-
 export function isCorrectAnswer(question: Question, answer: string): boolean {
   const response = answer.trim();
   return response !== "" && (question.kind === "choice"
     ? response === question.correctOptionId
-    : question.acceptedAnswers.some((candidate) => normalizeAnswer(candidate) === normalizeAnswer(response)));
+    : matchesShortAnswer(question.answerMode, response, question.acceptedAnswers));
 }
 
 export function grade(assessment: Assessment, answers: Answers, attemptId: string, now: Date): AssessmentResult {

@@ -1,5 +1,6 @@
 import { chat, chatStructured, readJson } from "@/lib/llm";
 import type { CourseInfo, LessonMaterial, LessonThesis, LessonTopic, Question } from "@/providers/types";
+import { chooseShortAnswerMode } from "@/providers/short-answer";
 
 export interface LessonSource {
   id: string;
@@ -128,10 +129,7 @@ async function approveReviewTheses(contentMd: string, quiz: Question[], candidat
 }
 
 function readShortAnswers(value: unknown): string[] {
-  const answers = readList(value, 1, 12, requiredText);
-  return [...new Set(answers.flatMap((answer) => /^[+-]?\d+[.,]\d+$/.test(answer)
-    ? [answer.replace(",", "."), answer.replace(".", ",")]
-    : [answer]))];
+  return [...new Set(readList(value, 1, 12, requiredText))];
 }
 
 export type LessonStage = "cache" | "sources" | "writing" | "saving";
@@ -187,9 +185,10 @@ const EXAMINER = [
   "Дай от 5 до 25 вопросов соразмерно объёму модуля. Проверь ключевые навыки всех уроков. Используй новые формулировки, примеры или числа по сравнению с прошлыми вариантами.",
   "Для каждого вопроса укажи точный lessonId из входных данных, где изучали нужный навык. Проверяй только материал этих уроков.",
   "Смешай вопросы с одним правильным вариантом и короткие задачи. Для коротких задач проси конкретное число или термин и перечисли допустимые написания. В объяснении покажи ход решения.",
+  "Для короткого ответа укажи answerMode. Выбирай numeric-equivalent только для точного числа без единиц, явного округления и требований к записи. Тогда подойдут эквивалентные десятичные записи и обыкновенные дроби. Если требуешь формат, точность, единицы, проценты или короткий термин, используй exact и перечисли только допустимые записи.",
   "Все допустимые написания должны соответствовать формату, который задан в вопросе. Округлённый ответ допустим только при явно заданной точности округления.",
   "В формулах используй Markdown и LaTeX. Верни один JSON-объект и экранируй обратные косые черты по правилам JSON.",
-  '{"questions":[{"kind":"choice","lessonId":"...","promptMd":"...","options":["..."],"correctIndex":0,"explanationMd":"..."},{"kind":"short","lessonId":"...","promptMd":"...","acceptedAnswers":["..."],"solutionMd":"...","explanationMd":"..."}]}',
+  '{"questions":[{"kind":"choice","lessonId":"...","promptMd":"...","options":["..."],"correctIndex":0,"explanationMd":"..."},{"kind":"short","lessonId":"...","promptMd":"...","acceptedAnswers":["..."],"answerMode":"exact","solutionMd":"...","explanationMd":"..."}]}',
   "У вопроса с выбором 3–5 вариантов. correctIndex начинается с нуля.",
 ].join(" ");
 
@@ -208,12 +207,13 @@ export async function generateModuleExam(context: ModuleExamContext, variant: nu
         const id = `v${variant + 1}:q${index + 1}`;
         if (question.kind === "choice") return { ...readChoice(question, id), lessonId };
         if (question.kind !== "short") throw new Error("Неизвестный тип вопроса.");
+        const promptMd = requiredText(question.promptMd);
+        const acceptedAnswers = readShortAnswers(question.acceptedAnswers);
         return {
-          id, lessonId, kind: "short",
-          promptMd: requiredText(question.promptMd),
+          id, lessonId, kind: "short", promptMd, acceptedAnswers,
+          answerMode: chooseShortAnswerMode(question.answerMode, promptMd, acceptedAnswers),
           explanationMd: requiredText(question.explanationMd),
           solutionMd: requiredText(question.solutionMd),
-          acceptedAnswers: readShortAnswers(question.acceptedAnswers),
         };
       });
       const covered = new Set(result.map(({ lessonId }) => lessonId));

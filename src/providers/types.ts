@@ -7,14 +7,16 @@ type QuestionBase = {
   lessonId?: string;
 };
 
+export type ShortAnswerMode = "exact" | "numeric-equivalent";
+
 export type Question = QuestionBase & (
   | { kind: "choice"; options: Option[]; correctOptionId: string }
-  | { kind: "short"; acceptedAnswers: string[]; solutionMd: string }
+  | { kind: "short"; acceptedAnswers: string[]; solutionMd: string; answerMode?: ShortAnswerMode }
 );
 
 export type QuestionView = Pick<QuestionBase, "id" | "promptMd"> & (
   | { kind: "choice"; options: Option[] }
-  | { kind: "short" }
+  | { kind: "short"; answerMode?: ShortAnswerMode }
 );
 
 export type LessonThesis = { id: string; frontMd: string; backMd: string; keyPointMd?: string };
