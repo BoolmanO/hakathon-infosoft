@@ -29,7 +29,7 @@ export function LearningPage({
 
   return (
     <div className="study-dashboard">
-      <section className="study-hero" aria-labelledby="next-lesson">
+      <section className="study-hero motion-enter-surface" aria-labelledby="next-lesson">
         <svg className="study-hero-art" viewBox="0 0 300 210" fill="none" aria-hidden="true">
           <g stroke="currentColor" vectorEffect="non-scaling-stroke">
             <g className="study-art-grid">
@@ -41,7 +41,7 @@ export function LearningPage({
               <path d="M145 70L189 54L226 79L231 122L204 150L158 158L131 132L130 97Z" />
               <path d="M105 75H96V84M239 34H251V46M69 147H58V158M255 161H267V149" />
             </g>
-            <path className="study-art-line" d="M72 164L134 131L179 143L226 66L267 47" strokeWidth="1.75" strokeLinejoin="miter" />
+            <path className="study-art-line study-art-trace" pathLength={1} d="M72 164L134 131L179 143L226 66L267 47" strokeWidth="1.75" strokeLinejoin="miter" />
           </g>
           <g className="study-art-line" fill="currentColor">
             <path d="M72 160L76 164L72 168L68 164ZM134 126L139 131L134 136L129 131ZM179 139L183 143L179 147L175 143Z" />

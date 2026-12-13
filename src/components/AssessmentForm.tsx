@@ -108,7 +108,7 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
       <h2 ref={heading} tabIndex={-1} id={id} className={draftKey ? "text-2xl leading-tight" : "text-lg font-semibold"}>{assessment.title}</h2>
       {result ? (
         <>
-          <p role="status" className={`assessment-result ${result.passed ? "bg-great-soft text-great" : "bg-alarm-soft text-alarm"}`}>
+          <p role="status" className={`assessment-result motion-enter-surface ${result.passed ? "bg-great-soft text-great" : "bg-alarm-soft text-alarm"}`}>
             {result.percent}% · {result.passed ? "Зачёт" : "Ниже порога"} ({assessment.passingPercent}%)
           </p>
           {draftKey && (
@@ -117,7 +117,7 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
             </p>
           )}
           {quizMistakes && Boolean(savedMistakes?.size) && (
-            <section className="space-y-(--space-12) rounded-16 border border-tertiary-line bg-tertiary-soft p-(--space-12)" aria-label="Карточки из ошибок">
+            <section className="motion-enter-surface space-y-(--space-12) rounded-16 border border-tertiary-line bg-tertiary-soft p-(--space-12)" aria-label="Карточки из ошибок">
               <div className="space-y-(--space-3)">
                 <p className="flex items-center gap-(--space-6) font-semibold text-tertiary">
                   <Layers className="size-4 shrink-0" aria-hidden="true" /> Ошибки сохранены в карточках

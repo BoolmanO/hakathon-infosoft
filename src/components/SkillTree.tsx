@@ -235,7 +235,7 @@ function ChapterTree({ chapter, isLast }: { chapter: TreeChapter; isLast: boolea
           id={`chapter-${chapter.id}`}
           className="text-[0.58rem] font-semibold tracking-[0.16em] uppercase"
         >
-          Глава {chapter.order}
+          Модуль {chapter.order}
         </span>
         <span className="line-clamp-1 w-full text-sm leading-tight font-semibold">{chapter.title}</span>
         <span className="text-[0.58rem] tabular-nums opacity-70">
@@ -270,13 +270,13 @@ function ChapterTree({ chapter, isLast }: { chapter: TreeChapter; isLast: boolea
   );
 }
 
-function CompactChapter({ chapter }: { chapter: TreeChapter }) {
+function CompactChapter({ chapter, currentHref }: { chapter: TreeChapter; currentHref?: string }) {
   return (
     <li className="panel space-y-(--space-12)">
       <div>
         <h3 className="text-lg leading-tight">{chapter.title}</h3>
         <p className="mt-(--space-3) text-xs text-muted">
-          Уроки · {chapter.completed} из {chapter.lessons.length}
+          Модуль {chapter.order} · уроки {chapter.completed} из {chapter.lessons.length}
         </p>
       </div>
       <ul className="space-y-(--space-6) border-l border-line pl-(--space-6)">
@@ -284,7 +284,15 @@ function CompactChapter({ chapter }: { chapter: TreeChapter }) {
           const exam = leaf === chapter.exam;
           const label = exam ? "Контрольная" : leaf.title;
           const stateLabel = leaf.state === "done" ? "Пройдено" : leaf.state === "locked" ? "Закрыто" : "Доступно";
-          const content = <><StateIcon state={leaf.state} /><span className="wrap-anywhere">{label}</span></>;
+          const next = Boolean(currentHref && leaf.href === currentHref && leaf.state !== "locked");
+          const content = <>
+            <StateIcon state={leaf.state} />
+            <span className="wrap-anywhere">
+              {label}
+              {next && <span className="block text-xs font-medium">Следующий шаг</span>}
+              {exam && leaf.state === "locked" && <span className="block text-xs text-muted">{leaf.title}</span>}
+            </span>
+          </>;
           const className = cn(
             "tree-node flex min-h-9 items-center gap-(--space-6) rounded-8 border px-(--space-6) py-(--space-6) text-sm",
             cardByState[leaf.state],
@@ -292,10 +300,11 @@ function CompactChapter({ chapter }: { chapter: TreeChapter }) {
           return (
             <li key={leaf.id}>
               {leaf.href && leaf.state !== "locked" ? (
-                <a className={className} href={leaf.href} aria-label={`${label}. ${stateLabel}`}>{content}</a>
+                <a className={className} href={leaf.href} aria-current={next ? "step" : undefined}
+                  aria-label={`${label}. ${next ? "Следующий шаг" : stateLabel}`}>{content}</a>
               ) : (
                 <span className={className} aria-disabled="true">
-                  {content}<span className="sr-only">. {exam ? leaf.title : stateLabel}</span>
+                  {content}{!exam && <span className="sr-only">. {stateLabel}</span>}
                 </span>
               )}
             </li>
@@ -306,13 +315,17 @@ function CompactChapter({ chapter }: { chapter: TreeChapter }) {
   );
 }
 
-export function SkillTree({ chapters }: { chapters: TreeChapter[] }): ReactElement {
+export function SkillTree({ chapters, mode = "auto", currentHref }: {
+  chapters: TreeChapter[];
+  mode?: "auto" | "list";
+  currentHref?: string;
+}): ReactElement {
   if (chapters.length === 0) {
-    return <p className="text-sm text-muted">В курсе пока нет глав.</p>;
+    return <p className="text-sm text-muted">В курсе пока нет модулей.</p>;
   }
 
   return (
-    <div className="skill-tree space-y-(--space-12)">
+    <div className="skill-tree space-y-(--space-12)" data-tree-mode={mode}>
       <ul className="flex flex-wrap items-center gap-x-(--space-12) gap-y-(--space-3) text-xs text-muted">
         <li className="flex items-center gap-(--space-6)">
           <span aria-hidden="true" className="size-2.5 rounded-full border border-secondary-line bg-secondary-soft" />
@@ -328,16 +341,16 @@ export function SkillTree({ chapters }: { chapters: TreeChapter[] }): ReactEleme
         </li>
       </ul>
 
-      <ol className="skill-tree-compact space-y-(--space-12)" aria-label="Главы курса">
-        {chapters.map((chapter) => <CompactChapter key={chapter.id} chapter={chapter} />)}
+      <ol className="skill-tree-compact space-y-(--space-12)" aria-label="Модули курса">
+        {chapters.map((chapter) => <CompactChapter key={chapter.id} chapter={chapter} currentHref={currentHref} />)}
       </ol>
-      <div className="skill-tree-diagram">
+      {mode === "auto" && <div className="skill-tree-diagram">
         <div className="mx-auto w-max">
           {chapters.map((chapter, index) => (
             <ChapterTree key={chapter.id} chapter={chapter} isLast={index === chapters.length - 1} />
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -366,7 +379,7 @@ export function roadmapToChapters(modules: RoadmapModule[]): TreeChapter[] {
         id: module.exam?.id ?? `${module.id}-exam`,
         title: module.exam
           ? module.exam.status === "LOCKED"
-            ? "Контрольная откроется, когда все уроки главы будут пройдены"
+            ? "Контрольная откроется, когда все уроки модуля будут пройдены"
             : `Контрольная · проходной балл ${module.exam.passingPercent}%`
           : "Контрольная появится позже",
         href: module.exam ? `#/exam/${module.id}` : undefined,

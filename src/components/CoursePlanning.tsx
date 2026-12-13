@@ -36,6 +36,8 @@ export function CoursePlanning({ phase, subject, hasSources }: {
       <section
         ref={panel}
         tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
         aria-labelledby="course-planning-title"
         className="course-planning panel floating-surface w-full max-w-lg overflow-y-auto text-center outline-none"
         onKeyDown={(event) => {

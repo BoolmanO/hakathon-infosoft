@@ -127,7 +127,8 @@
     --space-24: 24px;
     --space-48: 48px;
     --motion-quick: 160ms;
-    --motion-enter: 320ms;
+    --motion-enter: 240ms;
+    --motion-reveal: 300ms;
     --ease-settle: cubic-bezier(0.2, 0.75, 0.25, 1);
     --accent-direction: normal;
     --card-flip-duration: 580ms;
@@ -353,6 +354,16 @@
   to { opacity: 1; transform: none; }
 }
 
+@keyframes study-reveal {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes study-trace {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
 @keyframes view-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -490,6 +501,35 @@
   }
 }
 
+.workspace-skip {
+  position: fixed;
+  inset-block-start: var(--space-12);
+  inset-inline-start: var(--space-12);
+  z-index: 20;
+  padding: var(--space-6) var(--space-12);
+  border-radius: var(--radius-8);
+  color: var(--color-primary-foreground);
+  background: var(--color-primary);
+}
+
+.workspace-skip:not(:focus) {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  white-space: nowrap;
+}
+
+.workspace-main:focus { outline: none; }
+.workspace-main > h1:focus-visible,
+.workspace-main > div > header h1:focus-visible,
+.workspace-main > section > h1:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: var(--space-6);
+}
+
 @layer components {
   .workspace {
     grid-template-columns: 17rem minmax(0, 1fr);
@@ -537,21 +577,6 @@
   }
 
   .course-empty-icon svg { width: 1.25rem; height: 1.25rem; }
-
-  .course-row {
-    background: var(--color-surface);
-  }
-
-  .course-row:hover,
-  .course-row:focus-within {
-    border-color: var(--color-primary-line);
-    background-color: var(--color-raised);
-  }
-
-  .course-row-active {
-    border-inline-start: 3px solid var(--color-primary);
-    background-color: var(--color-primary-soft);
-  }
 
   .lesson-view {
     --lesson-section-space: var(--space-24);
@@ -704,29 +729,21 @@
 @media (prefers-reduced-motion: no-preference) {
   .workspace-view,
   .shade {
-    animation: view-in var(--motion-enter) ease-out backwards;
+    animation: view-in var(--motion-quick) ease-out backwards;
   }
 
-  .workspace-view .page-title,
-  .workspace-view .panel:not(.review-face, :has(.shade)),
-  .generation-stage,
-  .assessment-result,
-  details[open] > :not(summary) {
-    animation: surface-in var(--motion-enter) var(--ease-settle) backwards;
+  .motion-enter-surface,
+  .generation-stage {
+    animation: study-reveal var(--motion-reveal) var(--ease-settle) backwards;
   }
 
-  .workspace-view .course-row,
   .workspace-view .tree-node,
   .workspace-view [data-slot="input"] {
     transition: background-color var(--motion-quick) ease, border-color var(--motion-quick) ease,
       box-shadow var(--motion-quick) ease, translate var(--motion-quick) var(--ease-settle);
   }
 
-  .course-row:hover,
-  a.tree-node:hover {
-    translate: 0 -2px;
-    box-shadow: var(--shadow-2);
-  }
+  a.tree-node:hover { translate: 0 -1px; }
 
   .workspace-rail :where(.sidebar-glyph, .sidebar-progress svg, .sidebar-toggle svg) {
     transition: translate var(--motion-quick) var(--ease-settle), scale 240ms var(--ease-settle), rotate 240ms var(--ease-settle);
@@ -744,6 +761,7 @@
 @layer components {
   .skill-tree { container-type: inline-size; }
   .skill-tree-compact { display: none; }
+  .skill-tree[data-tree-mode="list"] .skill-tree-compact { display: block; }
 
   @container (width < 640px) {
     .skill-tree-diagram { display: none; }

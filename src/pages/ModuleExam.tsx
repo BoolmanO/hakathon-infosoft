@@ -35,13 +35,17 @@ function PlannedAssessment({ moduleId, examId }: { moduleId: string; examId: str
   }, [learning, moduleId, variant, retry]);
 
   if (!assessment) return (
-    <section className="panel space-y-(--space-12)">
+    <section className="panel motion-enter-surface space-y-(--space-12)" aria-labelledby="exam-load-title">
+      <h2 id="exam-load-title" className="font-semibold">{error ? "Не удалось открыть вариант" : "Готовим контрольную"}</h2>
       {error ? (
         <>
           <p role="alert" className="text-sm text-error wrap-anywhere">{error}</p>
           <Button type="button" onClick={() => { setError(""); setRetry((value) => value + 1); }}>Повторить</Button>
         </>
-      ) : <p role="status" className="text-sm text-muted">Загружаем вариант контрольной…</p>}
+      ) : <>
+        <div className="generation-skeleton" aria-hidden="true"><span /><span /><span /></div>
+        <p role="status" className="text-sm text-muted">Если вариант уже подготовлен, откроем его из хранилища.</p>
+      </>}
     </section>
   );
 

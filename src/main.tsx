@@ -4,7 +4,7 @@ import Layers from "lucide-react/icons/layers";
 import Repeat from "lucide-react/icons/repeat";
 import ChevronLeft from "lucide-react/icons/chevron-left";
 import SettingsIcon from "lucide-react/icons/settings";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { CurrentModule } from "@/components/CurrentModule";
 import { KnowledgeBase } from "@/components/KnowledgeBase";
@@ -133,6 +133,7 @@ function PlannedCourseWorkspace({ course }: { course: AppCourse }) {
 
 function Workspace({ course, learning }: { course?: AppCourse; learning?: Learning }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+  const mainRef = useRef<HTMLElement>(null);
   const narrow = useSyncExternalStore(subscribeToNarrowWindow, isNarrowWindow);
   const compact = narrow || sidebarCollapsed;
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
@@ -163,7 +164,8 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
   const selectedLesson = entityId ? topicById(entityId) : currentLesson;
   const reviewLesson = (page === "review" || page === "all-reviews") && entityId ? topicById(entityId) : undefined;
   const quizMistakesOnly = Boolean(reviewLesson) && scope === "mistakes";
-  const reviewHeading = quizMistakesOnly ? "Ошибки мини-теста" : page !== "welcome" ? pageTitles[page] : "";
+  const quickReview = page === "review" && !entityId && scope === "quick";
+  const reviewHeading = quickReview ? "Быстрое повторение" : quizMistakesOnly ? "Ошибки мини-теста" : page !== "welcome" ? pageTitles[page] : "";
   const [, setClockTick] = useState(0);
   const now = new Date();
   const queue = learning?.listDueCards(now) ?? [];
@@ -191,6 +193,14 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    // Let route content mount first. Lesson content moves focus to its own
+    // heading when the cached or generated article becomes available.
+    const main = mainRef.current;
+    if (main) {
+      const heading = main.querySelector("h1");
+      if (heading) heading.tabIndex = -1;
+      (heading ?? main).focus({ preventScroll: true });
+    }
   }, [route]);
 
   if (page === "welcome") {
@@ -212,6 +222,9 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
 
   return (
     <div className="workspace grid min-h-dvh" data-sidebar-compact={compact}>
+      <button type="button" className="workspace-skip" onClick={() => mainRef.current?.focus()}>
+        К содержимому
+      </button>
       <header className="workspace-rail sticky top-0 flex h-dvh min-w-0 flex-col self-start border-r border-line bg-rail px-(--space-6) py-(--space-6) sm:px-(--space-12) sm:py-(--space-12)">
         <div className="sidebar-head relative shrink-0">
           <a className="sidebar-item sidebar-row min-h-8 rounded-8 text-lg font-semibold tracking-tight text-ink" href="#/" aria-label="Kerno">
@@ -282,8 +295,11 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
 
       <main
         key={page}
+        ref={mainRef}
+        tabIndex={-1}
+        aria-label="Содержимое"
         className={`workspace-main workspace-view w-full min-w-0 px-(--space-12) py-(--space-24) ${
-          page === "lesson" ? "mx-auto max-w-[72rem] lg:px-(--space-24)" : page === "learning" || page === "courses"
+          page === "lesson" ? "mx-auto max-w-[72rem] lg:px-(--space-24)" : page === "learning" || page === "courses" || page === "roadmap"
             ? "mx-auto max-w-[74rem] sm:px-(--space-24) lg:px-(--space-48)" : "mx-auto max-w-4xl sm:px-(--space-24) lg:px-(--space-48)"
         } ${page === "knowledge" ? "flex min-h-dvh flex-col" : ""}`}
       >
@@ -304,7 +320,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
         {course && (page === "review" || inReviewSubpage) && (
           <nav aria-label="Разделы повторения" className="mb-(--space-12) flex flex-wrap gap-(--space-6)">
             <Button asChild variant={page === "review" ? "default" : "outline"}>
-              <a href="#/review" aria-current={page === "review" && !entityId ? "page" : undefined}>К повторению</a>
+              <a href="#/review" aria-current={page === "review" && !entityId && !quickReview ? "page" : undefined}>К повторению</a>
             </Button>
             <Button asChild variant={page === "all-reviews" ? "default" : "outline"}>
               <a href="#/all-reviews" aria-current={page === "all-reviews" && !entityId ? "page" : undefined}>Все карточки</a>
@@ -327,7 +343,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
             cardsDue={dueCards ? today : null}
           />
         )}
-        {page === "roadmap" && roadmapCourse && <RoadmapPage course={roadmapCourse} modules={modules} />}
+        {page === "roadmap" && roadmapCourse && <RoadmapPage course={roadmapCourse} modules={modules} action={nextLearningAction} />}
         {page === "lesson" && course && (selectedLesson
           ? <PlannedLessonPage key={selectedLesson.id} topic={selectedLesson} />
           : <section className="panel lesson-article space-y-(--space-12)">
@@ -342,6 +358,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
                 && (!quizMistakesOnly || sourceType === "QUIZ_MISTAKE")) : queue}
               lesson={reviewLesson}
               mistakesOnly={quizMistakesOnly}
+              quick={quickReview}
             />)}
         {page === "all-reviews" && course && (entityId && !reviewLesson
           ? <a href="#/all-reviews" className="text-sm text-primary underline">Урок не найден. Все карточки курса</a>

@@ -1,3 +1,4 @@
+import FileText from "lucide-react/icons/file-text";
 import Upload from "lucide-react/icons/upload";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { basename } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { importKnowledgeFiles, importLibraryFiles, listAvailableBooks, listDocuments, subscribeDocumentsChanged, type ConfirmPdfOcr, type KnowledgeDocument } from "@/lib/rag-runtime";
 import { listKnowledgeFiles, loadKnowledgeFile, type KnowledgeFile } from "@/lib/knowledge-files";
+import "@/pages/study.css";
 
 const progressLabels = {
   parsing: "Чтение файла",
@@ -176,15 +178,17 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
 
   return (
     <section ref={dropArea} aria-labelledby={titleId} className="min-w-0 flex-1">
-      <h1 id={titleId} className="page-title mb-(--space-24)">База знаний</h1>
+      <header className="mb-(--space-24) space-y-(--space-6)">
+        <h1 id={titleId} className="page-title">База знаний</h1>
+        <p className="text-sm text-muted">Учебные материалы для курсов. Файлы хранятся на этом устройстве.</p>
+      </header>
 
-      <div
-        ref={picker}
-        className={`flex flex-col items-center gap-(--space-6) rounded-16 border border-dashed p-(--space-12) text-center sm:p-(--space-24) ${dragging ? "border-secondary bg-secondary-soft" : "border-secondary-line bg-surface"}`}
-      >
-        <Upload className="size-6 text-secondary" aria-hidden="true" />
-        <p className="text-sm font-semibold">Перетащи сюда файлы</p>
-        <p className="text-xs text-muted">PDF, TXT и Markdown</p>
+      <div ref={picker} data-dragging={dragging || undefined} className="study-drop-zone panel motion-enter-surface">
+        <span className="study-import-icon"><Upload aria-hidden="true" /></span>
+        <div className="space-y-(--space-3)">
+          <h2 className="font-semibold">{dragging ? "Отпусти, чтобы добавить файлы" : "Добавь учебные материалы"}</h2>
+          <p className="text-sm text-muted">Перетащи сюда PDF, TXT или Markdown либо выбери файлы.</p>
+        </div>
         <input
           ref={input}
           type="file"
@@ -197,8 +201,8 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
             void importFiles(selection);
           }}
         />
-        <Button variant="outline" className="mt-(--space-6) border-secondary-line text-secondary hover:bg-secondary-soft" type="button" disabled={loading || !desktop} onClick={() => input.current?.click()}>
-          <span>Выбрать файлы</span>
+        <Button variant="outline" className="border-secondary-line text-secondary hover:bg-secondary-soft" type="button" disabled={loading || !desktop} onClick={() => input.current?.click()}>
+          <span>{loading ? "Подожди…" : "Выбрать файлы"}</span>
         </Button>
       </div>
 
@@ -228,17 +232,25 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
           </div>
         </div>
       )}
-      {files.length > 0 && (
-        <ul aria-label="Добавленные файлы" className="mt-(--space-6) divide-y divide-line">
-          {files.map((file) => (
-            <li key={file.id} className="py-(--space-3) text-xs">
-              <span className="min-w-0 break-all">{file.filename} <span className="text-muted">({file.total_chunks} фрагм.)</span></span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <section className="study-document-list panel" aria-labelledby={`${titleId}-files`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-(--space-6)">
+          <h2 id={`${titleId}-files`} className="font-semibold">Добавленные файлы</h2>
+          <span className="text-xs text-muted tabular-nums">Всего {files.length}</span>
+        </div>
+        {files.length > 0 ? (
+          <ul className="mt-(--space-6) divide-y divide-line">
+            {files.map((file) => (
+              <li key={file.id} className="study-document-row">
+                <FileText aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">{file.filename}</span>
+                <span className="text-xs text-muted tabular-nums">{file.total_chunks} фрагм.</span>
+              </li>
+            ))}
+          </ul>
+        ) : !loading && <p className="mt-(--space-6) text-sm text-muted">Файлов пока нет.</p>}
+      </section>
       <p id={statusId} role="status" className="wrap-anywhere text-xs text-muted [&:not(:empty)]:mt-(--space-6)">
-        {status || (loading ? "Загрузка…" : files.length === 0 ? "Файлов пока нет" : "")}
+        {status || (loading ? "Загрузка…" : "")}
       </p>
       {progressValue !== undefined && <Progress value={progressValue} aria-labelledby={statusId} className="mt-(--space-3)" />}
       {legacyFiles.length > 0 && (

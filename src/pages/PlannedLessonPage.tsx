@@ -42,7 +42,7 @@ export function PlannedLessonPage({ topic }: { topic: RoadmapLesson }): ReactEle
   if (load.status === "ready") return <LessonPage lesson={learning.getLesson(topic.id)} focusOnLoad />;
 
   return (
-    <section className="panel lesson-article lesson-view space-y-(--space-12)" aria-labelledby="topic-title">
+    <section className="panel lesson-article lesson-view motion-enter-surface space-y-(--space-12)" aria-labelledby="topic-title">
       <h1 id="topic-title" ref={stateHeading} tabIndex={-1} className="page-title wrap-anywhere">{topic.title}</h1>
       {topic.summary && <p className="text-sm text-muted wrap-anywhere">{topic.summary}</p>}
       {load.status === "loading" ? (
