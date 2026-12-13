@@ -1,5 +1,9 @@
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Layers from "lucide-react/icons/layers";
 import BookOpen from "lucide-react/icons/book-open";
 import Plus from "lucide-react/icons/plus";
+import Trash2 from "lucide-react/icons/trash-2";
+import "./study.css";
 import {
   useEffect,
   useRef,
@@ -33,6 +37,9 @@ import {
   subscribeCourses,
   type AppCourse,
 } from "@/providers/courses";
+
+const lessonCountRules = new Intl.PluralRules("ru");
+const lessonForms = { one: "урок", few: "урока", many: "уроков", other: "уроков", zero: "уроков", two: "урока" };
 
 function moduleLabel(count: number): string {
   if (count === 0) return "Без содержимого";
@@ -564,10 +571,11 @@ export function CoursesPage(): ReactElement {
 
   return (
     <div className="flex w-full flex-col gap-(--space-24)">
-      <header className="flex flex-wrap items-start justify-between gap-(--space-12)">
+      <header className="flex flex-wrap items-end justify-between gap-(--space-12)">
         <div className="min-w-0 space-y-(--space-6)">
+          {courses.length > 0 && <p className="study-eyebrow">Учебная библиотека</p>}
           <h1 className="page-title">Курсы</h1>
-          {courses.length > 0 && <p className="text-sm text-muted">Открой курс, чтобы продолжить обучение.</p>}
+          {courses.length > 0 && <p className="text-sm text-muted">Выбери курс, чтобы продолжить с того места, где остановился.</p>}
         </div>
         {courses.length > 0 && !formOpen && addButton}
       </header>
@@ -587,49 +595,35 @@ export function CoursesPage(): ReactElement {
       )}
 
       {courses.length > 0 && (
-        <ul className="w-full space-y-(--space-12) text-left">
+        <ul className="study-course-grid" aria-label="Список курсов">
           {courses.map((course) => {
             const active = course.id === selectedId;
+            const lessons = course.plan?.modules.reduce((count, module) => count + module.lessons.length, 0) ?? 0;
             return (
-              <li
-                key={course.id}
-                className={cn(
-                  "course-row flex flex-wrap items-start gap-(--space-12) rounded-8 border border-line p-(--space-12) sm:p-(--space-24)",
-                  active && "course-row-active",
-                )}
-              >
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  className="group min-w-0 flex-1 cursor-pointer text-left"
-                  onClick={() => choose(course)}
-                >
-                  <span className="flex flex-wrap items-center gap-(--space-6) text-lg leading-tight wrap-anywhere group-hover:text-primary">
-                    {course.title}
-                    {active && (
-                      <span className="text-xs font-medium text-primary">
-                        Выбран
-                      </span>
-                    )}
-                  </span>
-                  <span className="mt-(--space-3) block text-sm text-muted wrap-anywhere">
-                    {course.description || "Без описания"}
-                  </span>
-                  <span className="mt-(--space-6) block text-xs text-secondary">
-                    {moduleLabel(course.moduleCount)}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="shrink-0 cursor-pointer text-xs text-muted underline underline-offset-4 hover:text-ink"
-                  aria-label={`Удалить курс «${course.title}»`}
-                  onClick={(event) => {
-                    deleteTrigger.current = event.currentTarget;
-                    setPendingDelete(course);
-                  }}
-                >
-                  Удалить
-                </button>
+              <li key={course.id} className="study-course-card" data-active={active || undefined}>
+                <div className="study-course-top">
+                  <BookOpen className="study-course-icon" aria-hidden="true" />
+                  {active && <span className="study-chip">Текущий курс</span>}
+                </div>
+                <h2>{course.title}</h2>
+                {course.description && <p className="study-course-description">{course.description}</p>}
+                <p className="study-course-meta">
+                  <Layers aria-hidden="true" />{moduleLabel(course.moduleCount)}
+                  {lessons > 0 && <><span aria-hidden="true">·</span>{lessons} {lessonForms[lessonCountRules.select(lessons)]}</>}
+                </p>
+                <div className="study-course-actions">
+                  <Button type="button" variant={active ? "default" : "outline"} onClick={() => choose(course)}
+                    aria-label={`${active ? "Продолжить" : "Открыть"} курс «${course.title}»`}>
+                    <span>{active ? "Продолжить" : "Открыть курс"}</span><ArrowRight aria-hidden="true" />
+                  </Button>
+                  <button type="button" className="study-course-delete" aria-label={`Удалить курс «${course.title}»`}
+                    onClick={(event) => {
+                      deleteTrigger.current = event.currentTarget;
+                      setPendingDelete(course);
+                    }}>
+                    <Trash2 aria-hidden="true" />
+                  </button>
+                </div>
               </li>
             );
           })}

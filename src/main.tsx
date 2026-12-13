@@ -279,7 +279,8 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
       <main
         key={page}
         className={`workspace-main workspace-view w-full min-w-0 px-(--space-12) py-(--space-24) ${
-          page === "lesson" ? "mx-auto max-w-[60rem] lg:px-(--space-24)" : "mx-auto max-w-4xl sm:px-(--space-24) lg:px-(--space-48)"
+          page === "lesson" ? "mx-auto max-w-[72rem] lg:px-(--space-24)" : page === "learning" || page === "courses"
+            ? "mx-auto max-w-[74rem] sm:px-(--space-24) lg:px-(--space-48)" : "mx-auto max-w-4xl sm:px-(--space-24) lg:px-(--space-48)"
         } ${page === "knowledge" ? "flex min-h-dvh flex-col" : ""}`}
       >
         {course && inLearningSubpage && (
