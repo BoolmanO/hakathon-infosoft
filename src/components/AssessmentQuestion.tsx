@@ -10,6 +10,7 @@ export function AssessmentQuestion({ question, answer, onAnswer, number }: {
   onAnswer: (answer: string) => void;
 }): ReactElement {
   const promptId = useId();
+  const numeric = question.kind === "short" && question.answerMode === "numeric-equivalent";
   return (
     <div className="min-w-0 space-y-(--space-6)">
       <div id={promptId}>
@@ -17,7 +18,11 @@ export function AssessmentQuestion({ question, answer, onAnswer, number }: {
         <Markdown links={false}>{question.promptMd}</Markdown>
       </div>
       {question.kind === "short" ? (
-        <Input aria-labelledby={promptId} value={answer} onChange={(event) => onAnswer(event.target.value)} />
+        <>
+          <Input aria-labelledby={promptId} aria-describedby={numeric ? `${promptId}-format` : undefined}
+            autoComplete="off" value={answer} onChange={(event) => onAnswer(event.target.value)} />
+          {numeric && <p id={`${promptId}-format`} className="text-xs text-muted">Можно ввести число или дробь, например 0,5 или 1/2.</p>}
+        </>
       ) : (
         <div role="radiogroup" aria-labelledby={promptId} className="space-y-(--space-6)">
           {question.options.map((option) => {

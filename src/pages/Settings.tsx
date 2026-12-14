@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { pingProvider } from "@/lib/llm";
 import { loadLlmSettings, normalizeLlmBaseUrl, saveLlmSettings } from "@/lib/llm-settings";
 
-export function Settings() {
+export function Settings({ courseSetup = false }: { courseSetup?: boolean }) {
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
   const [fastModel, setFastModel] = useState("");
@@ -13,9 +13,10 @@ export function Settings() {
   const [savedBaseUrl, setSavedBaseUrl] = useState("");
   const [hasToken, setHasToken] = useState(false);
   const [removeToken, setRemoveToken] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState<"loading" | "saving" | "verifying" | null>("loading");
   const [urlError, setUrlError] = useState("");
   const [status, setStatus] = useState("");
+  const [statusIsError, setStatusIsError] = useState(false);
   // Токен скрыт по умолчанию; кнопка показывает его и сразу прячет обратно.
   const [tokenVisible, setTokenVisible] = useState(false);
   const hideTokenTimer = useRef<number | undefined>(undefined);
@@ -49,10 +50,13 @@ export function Settings() {
         setToken(settings.token);
       })
       .catch(() => {
-        if (active) setStatus("Не удалось загрузить настройки.");
+        if (active) {
+          setStatusIsError(true);
+          setStatus("Не удалось загрузить настройки.");
+        }
       })
       .finally(() => {
-        if (active) setBusy(false);
+        if (active) setBusy(null);
       });
     return () => { active = false; };
   }, []);
@@ -61,12 +65,14 @@ export function Settings() {
     event.preventDefault();
     if (busy) return;
     setStatus("");
+    setStatusIsError(false);
     setUrlError("");
 
     const verify = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "verify";
     const trimmedFastModel = fastModel.trim();
     const trimmedModel = model.trim();
     if (!trimmedModel) {
+      setStatusIsError(true);
       setStatus("Укажи название модели.");
       return;
     }
@@ -82,7 +88,7 @@ export function Settings() {
     const enteredToken = token.trim();
     const nextToken = tokenEdited ? enteredToken : removeToken ? "" : null;
 
-    setBusy(true);
+    setBusy(verify ? "verifying" : "saving");
     let saved = false;
     try {
       await saveLlmSettings(normalizedUrl, trimmedModel, trimmedFastModel, nextToken);
@@ -104,19 +110,25 @@ export function Settings() {
       }
       setStatus(verify ? "Настройки сохранены. Подключение работает." : "Настройки сохранены.");
     } catch (error) {
+      setStatusIsError(true);
       setStatus(saved
         ? `Настройки сохранены. Проверка не прошла. ${error instanceof Error ? error.message : "Провайдер не ответил."}`
         : "Не удалось сохранить настройки.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   return (
     <section className="panel max-w-xl" aria-labelledby="llm-settings-heading">
       <h2 id="llm-settings-heading" className="text-lg font-semibold">Провайдер ИИ</h2>
-      <form className="mt-(--space-12) space-y-(--space-12)" onSubmit={save} onChange={() => setStatus("")}>
-        <fieldset className="min-w-0 space-y-(--space-12)" disabled={busy}>
+      <p className="mt-(--space-6) text-sm text-muted">
+        {courseSetup
+          ? "Чтобы создать курс, укажи адрес API и модель. После сохранения вернись к курсам."
+          : "Kerno использует этот API для планов курсов, уроков и проверочных заданий."}
+      </p>
+      <form className="mt-(--space-12) space-y-(--space-12)" onSubmit={save} onChange={() => setStatus("")} aria-busy={Boolean(busy)}>
+        <fieldset className="min-w-0 space-y-(--space-12)" disabled={Boolean(busy)}>
           <div className="space-y-(--space-6)">
             <label className="text-sm font-medium" htmlFor="llm-model">Основная модель</label>
             <Input
@@ -205,8 +217,12 @@ export function Settings() {
             <Button type="submit" variant="outline" value="verify">Сохранить и проверить подключение</Button>
           </div>
         </fieldset>
-        <p role="status" className="text-sm text-muted empty:hidden">{busy ? "Подожди…" : status}</p>
       </form>
+      <p role="status" className={`mt-(--space-12) wrap-anywhere text-sm empty:hidden ${statusIsError ? "text-error" : "text-muted"}`}>
+        {busy === "loading" ? "Загружаем настройки…" : busy === "saving" ? "Сохраняем настройки…"
+          : busy === "verifying" ? "Проверяем подключение к API…" : status}
+      </p>
+      {courseSetup && <Button asChild variant="outline" className="mt-(--space-12)"><a href="#/courses">Вернуться к курсам</a></Button>}
     </section>
   );
 }

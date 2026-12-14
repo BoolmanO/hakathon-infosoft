@@ -1,9 +1,12 @@
-import { useEffect, useRef, useMemo, useState, type ReactElement } from "react";
+import { Button } from "@/components/ui/button";
+import Timer from "lucide-react/icons/timer";
+import { useContext, useEffect, useRef, useMemo, useState, type ReactElement } from "react";
 import { ManualCardForm } from "@/components/ManualCardForm";
 import { Markdown } from "@/components/Markdown";
-import { useLearning } from "@/providers/learning";
+import { LearningContext, type Learning } from "@/providers/learning";
+import { QUICK_REVIEW_LIMIT } from "@/providers/today";
 import { LEVEL_INTERVALS, EASY_STREAK_TO_LEVEL_UP, clampLevel, clampStreak } from "@/providers/mock/scheduler";
-import type { CardSource, Flashcard, LessonTopic, ReviewRating } from "@/providers/types";
+import type { CardSource, Flashcard, LessonTopic, ReviewRating, RoadmapModule } from "@/providers/types";
 
 const ratings = { 1: "Снова", 2: "Трудно", 3: "Хорошо", 4: "Легко" } as const;
 const ratingStyles = {
@@ -29,25 +32,35 @@ function formatInterval(dueAt: string, now: Date) {
     : `${Math.round(minutes / 1440)} дн.`;
 }
 
-/** Интервал ступени по-русски: 1 день, 4 дня, 4 месяца, 1 год. */
-function formatLevelInterval(level: number) {
-  const days = LEVEL_INTERVALS[Math.min(Math.max(level, 0), LEVEL_INTERVALS.length - 1)];
-  if (days >= 365 && days % 365 === 0) {
-    const years = days / 365;
-    return years === 1 ? "1 год" : years < 5 ? `${years} года` : `${years} лет`;
-  }
-  if (days >= 30) return days < 60 ? "1 месяц" : `${Math.round(days / 30)} мес.`;
-  if (days === 1) return "1 день";
-  if (days < 5) return `${days} дня`;
-  return `${days} дней`;
-}
-
 const faceClassName = "panel col-start-1 row-start-1 review-face flex min-h-52 flex-col backface-hidden";
 const faceControlClassName =
   "control inline-flex items-center bg-fill group-hover:bg-fill-hover group-has-[:focus-visible]:underline group-has-[:focus-visible]:underline-offset-4";
 
-export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; lesson?: LessonTopic }): ReactElement {
-  const learning = useLearning();
+type ReviewScope = {
+  preview: Learning["previewReview"];
+  rate: Learning["reviewCard"];
+  roadmap: (card: Flashcard) => RoadmapModule[];
+  courseTitle: (card: Flashcard) => string;
+  openLesson: (card: Flashcard) => void;
+  close: () => void;
+};
+
+export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = false, quick = false, demo = false, scope }: {
+  queue: Flashcard[];
+  lesson?: LessonTopic;
+  mistakesOnly?: boolean;
+  quick?: boolean;
+  demo?: boolean;
+  scope?: ReviewScope;
+}): ReactElement {
+  const learning = useContext(LearningContext);
+  const previewReview = scope?.preview ?? learning?.previewReview;
+  const reviewCard = scope?.rate ?? learning?.reviewCard;
+  if (!previewReview || !reviewCard) throw new Error("Хранилище обучения не подключено.");
+  const reviewSurface = useRef<HTMLElement>(null);
+  const [quickIds] = useState(() => new Set(quick ? dueCards.slice(0, QUICK_REVIEW_LIMIT).map(({ id }) => id) : []));
+  const [finishedQuickIds, setFinishedQuickIds] = useState(() => new Set<string>());
+  const queue = quick ? dueCards.filter(({ id }) => quickIds.has(id) && !finishedQuickIds.has(id)) : dueCards;
   const [revealedId, setRevealedId] = useState<string>();
   const [reviewed, setReviewed] = useState(0);
   const [pending, setPending] = useState(false);
@@ -64,7 +77,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
   const card = lastOutcome?.card ?? queue[0];
   const revealed = card !== undefined && card.id === revealedId;
   const now = useMemo(() => new Date(), [reviewed, revealed, card?.id]);
-  const intervals = revealed && !lastOutcome ? learning.previewReview(card.id, now) : [];
+  const intervals = revealed && !lastOutcome ? previewReview(card.id, now) : [];
 
   // В старом хранилище карточки могут лежать без полей лестницы — считаем их началом.
   const cardLevel = clampLevel(card?.schedule.level);
@@ -79,12 +92,12 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
   // Карточка помечается модулем, чтобы было видно, откуда она пришла.
   const moduleTitle = useMemo(() => {
     if (!card) return null;
-    const modules = learning.getRoadmap();
+    const modules = scope?.roadmap(card) ?? learning?.getRoadmap() ?? [];
     const byCard = modules.find(({ id }) => id === card.moduleId);
     if (byCard) return { order: byCard.order, title: byCard.title };
     const byLesson = modules.find(({ lessons }) => lessons.some(({ id }) => id === card.lessonId));
     return byLesson ? { order: byLesson.order, title: byLesson.title } : null;
-  }, [card, learning]);
+  }, [card, learning, scope]);
 
   async function rate(rating: ReviewRating) {
     if (!card || !revealed || pending || lastOutcome) return;
@@ -93,9 +106,10 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
     setPending(true);
     setMessage("");
     try {
-      const updated = await learning.reviewCard(card.id, rating);
+      const updated = await reviewCard!(card.id, rating);
       setLastOutcome({ card, rating, dueAt: updated.schedule.dueAt });
       setReviewed((count) => count + 1);
+      if (quick) setFinishedQuickIds((ids) => new Set(ids).add(card.id));
       if (rating === 4) setStreakPulse((value) => value + 1);
     } catch (error) {
       setLastOutcome(null);
@@ -128,9 +142,8 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
       if (event.repeat || event.defaultPrevented || pending) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
-      if (target instanceof HTMLElement && (
-        target.isContentEditable || target.closest("input, textarea, select, [role=dialog]")
-      )) return;
+      if (!(target instanceof HTMLElement) || !reviewSurface.current?.contains(target)
+        || target.isContentEditable || target.closest("input, textarea, select, [role=dialog]")) return;
 
       if (event.code === "Space") {
         if (target instanceof HTMLElement && target.closest("a, button, summary")) return;
@@ -147,10 +160,31 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
   });
   return (
     <div className="space-y-(--space-12)">
-      {lesson && (
+      {lesson && !demo && (
         <div className="flex flex-wrap items-center justify-between gap-(--space-6) text-sm">
           <h2 className="font-semibold wrap-anywhere">{lesson.title}</h2>
-          <a href="#/review" className="text-primary underline-offset-4 hover:underline">Все карточки курса</a>
+          {mistakesOnly
+            ? <a href={`#/all-reviews/${lesson.id}/mistakes`} className="text-primary underline-offset-4 hover:underline">Карточки ошибок</a>
+            : <a href="#/review" className="text-primary underline-offset-4 hover:underline">Все карточки курса</a>}
+        </div>
+      )}
+      {scope && (
+        <div className="flex flex-wrap items-center justify-between gap-(--space-6)">
+          <p className="text-sm text-muted wrap-anywhere">
+            {card ? `Курс: ${scope.courseTitle(card)}` : "Все мои курсы"}
+          </p>
+          <Button type="button" variant="outline" disabled={pending} onClick={scope.close}>На сегодня</Button>
+        </div>
+      )}
+      {!lesson && !demo && !scope && (quick || dueCards.length > 0) && (
+        <div className="study-session-heading flex flex-wrap items-center justify-between gap-(--space-12)">
+          <div className="space-y-(--space-3)">
+            <p className="study-eyebrow"><Timer aria-hidden="true" />{quick ? "Короткая сессия" : "На сегодня"}</p>
+            <p className="text-sm text-muted">{quick ? "До 5 карточек, срок которых уже наступил." : "Если времени мало, начни с пяти карточек."}</p>
+          </div>
+          <a className="study-inline-link text-tertiary" href={quick ? "#/review" : "#/review//quick"}>
+            {quick ? "К полной очереди" : "Быстрые 5"}
+          </a>
         </div>
       )}
       <div className="mb-(--space-6) flex items-center justify-between gap-(--space-6) text-sm text-muted tabular-nums">
@@ -174,7 +208,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
 
 
       {card ? (
-        <section aria-label="Текущая карточка">
+        <section ref={reviewSurface} aria-label="Текущая карточка">
           <div className="group relative">
             <div key={card.id} className="perspective-[1400px] motion-safe:animate-card-in">
               <div
@@ -193,8 +227,6 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                   <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                     <span className="tabular-nums">
                       Ступень {cardLevel + 1} из {LEVEL_INTERVALS.length}
-                      {" · "}
-                      {formatLevelInterval(cardLevel)}
                     </span>
                     <span
                       className="flex items-center gap-1"
@@ -207,7 +239,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                         return (
                           <span
                             key={`back-${index}-${justFilled ? streakPulse : 0}`}
-                            className={`size-2.5 rounded-full border transition-all duration-300 ${
+                            className={`size-2.5 rounded-full border motion-safe:transition-colors motion-safe:duration-200 ${
                               filled
                                 ? "border-tertiary bg-tertiary"
                                 : "border-muted/50 bg-transparent"
@@ -231,7 +263,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                     <p className="text-sm font-medium text-tertiary">Ответ</p>
                     <div className="flex items-center gap-2 text-xs text-muted">
                       <span className="tabular-nums">
-                        Ступень {cardLevel + 1}/{LEVEL_INTERVALS.length} · {formatLevelInterval(cardLevel)}
+                        Ступень {cardLevel + 1}/{LEVEL_INTERVALS.length}
                       </span>
                       <span
                         className="flex items-center gap-1.5"
@@ -243,7 +275,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
                           return (
                             <span
                               key={`back-${index}-${justFilled ? streakPulse : 0}`}
-                              className={`size-2.5 rounded-full border transition-all duration-300 ${
+                              className={`size-2.5 rounded-full border motion-safe:transition-colors motion-safe:duration-200 ${
                                 filled
                                   ? "border-tertiary bg-tertiary"
                                   : "border-muted/50 bg-transparent"
@@ -278,8 +310,9 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
             </button>
           </div>
 
-          {card.lessonId && (
-            <a href={`#/lesson/${card.lessonId}`} className="mt-(--space-6) inline-block text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
+          {card.lessonId && (scope
+            ? <button type="button" disabled={pending} className="lesson-text-action mt-(--space-6)" onClick={() => scope.openLesson(card)}>К уроку</button>
+            : <a href={demo ? "#/demo" : `#/lesson/${card.lessonId}`} className="mt-(--space-6) inline-block text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
           )}
           {revealed && !lastOutcome && (
             <div
@@ -328,8 +361,11 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
       ) : (
         <section className="panel motion-safe:animate-deck-done" aria-labelledby="completion-title">
           <h2 ref={completion} tabIndex={-1} id="completion-title" className="text-lg font-semibold">
-            {completed ? "Сейчас повторять нечего" : "Нет карточек к повторению"}
+            {quick && completed ? "Короткая сессия завершена" : completed ? "Сейчас повторять нечего" : "Нет карточек к повторению"}
           </h2>
+          {quick && completed > 0 && <p className="mt-(--space-6) text-sm text-muted">
+            {scope ? "Вернись на экран «На сегодня», чтобы увидеть оставшуюся очередь." : "Остальные карточки остались в полной очереди."}
+          </p>}
           {!completed && (
             <p className="mt-(--space-6) text-sm text-muted">
               Следующие карточки появятся по расписанию
@@ -338,7 +374,7 @@ export function FlashcardReviewPage({ queue, lesson }: { queue: Flashcard[]; les
         </section>
       )}
       <p className="text-sm text-error empty:hidden" role="status">{message}</p>
-      <ManualCardForm lessonId={lesson?.id} />
+      {!mistakesOnly && !quick && !demo && <ManualCardForm lessonId={lesson?.id} />}
     </div>
   );
 }

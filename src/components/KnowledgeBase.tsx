@@ -1,12 +1,14 @@
+import FileText from "lucide-react/icons/file-text";
 import Upload from "lucide-react/icons/upload";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { basename } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { importKnowledgeFiles, importLibraryFiles, listAvailableBooks, listDocuments, subscribeDocumentsChanged, type ConfirmPdfOcr, type KnowledgeDocument } from "@/lib/rag-runtime";
 import { listKnowledgeFiles, loadKnowledgeFile, type KnowledgeFile } from "@/lib/knowledge-files";
+import { fileImportSource, updateImportResults, type ImportFile, type ImportResult } from "@/services/rag/importBatch";
+import "@/pages/study.css";
 
 const progressLabels = {
   parsing: "Чтение файла",
@@ -31,6 +33,7 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
   const [loading, setLoading] = useState(true);
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState("");
+  const [report, setReport] = useState<ImportResult[]>([]);
   const [progressValue, setProgressValue] = useState<number>();
   const [ocrRequest, setOcrRequest] = useState<Parameters<ConfirmPdfOcr>[0]>();
   const desktop = isTauri();
@@ -99,25 +102,29 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
     setOcrRequest(undefined);
   }
 
-  const importFiles = useCallback(async (selection: File[] | (() => Promise<File[]>)) => {
-    if (!desktop || saving.current) return;
+  const importFiles = useCallback(async (files: readonly ImportFile[], retry = false) => {
+    if (!desktop || saving.current || !files.length) return;
     saving.current = true;
     setLoading(true);
     setStatus("");
+    if (!retry) setReport([]);
     try {
-      const files = typeof selection === "function" ? await selection() : selection;
-      if (!files.length) return;
       const updateProgress: Parameters<typeof importLibraryFiles>[1] = (progress, file, index) => {
         if (!active.current) return;
         const stage = progressLabels[progress.stage];
         setStatus(`${index + 1}/${files.length} · ${file.name} · ${stage} ${progress.completed}/${progress.total}`);
-        setProgressValue(100 * progress.completed / progress.total);
+        setProgressValue(progress.total ? 100 * progress.completed / progress.total : undefined);
       };
-      if (courseId) await importKnowledgeFiles(courseId, files, updateProgress, confirmOcr);
-      else await importLibraryFiles(files, updateProgress, confirmOcr);
-      if (active.current) setStatus(`Добавлено файлов: ${files.length}.`);
+      const results = courseId
+        ? await importKnowledgeFiles(courseId, files, updateProgress, confirmOcr)
+        : await importLibraryFiles(files, updateProgress, confirmOcr);
+      if (active.current) {
+        setReport((previous) => retry ? updateImportResults(previous, results) : results);
+        const count = results.filter(({ ok }) => ok).length;
+        setStatus(`${retry ? "После повтора: " : ""}Добавлено: ${count}. Не добавлено: ${results.length - count}.`);
+      }
     } catch (error) {
-      if (active.current) setStatus(error instanceof Error ? error.message : typeof error === "string" ? error : "Не удалось добавить файлы.");
+      if (active.current) setStatus(error instanceof Error ? error.message : "Не удалось начать импорт.");
     } finally {
       try {
         const documents = await loadDocuments();
@@ -150,12 +157,9 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
       setDragging(Boolean(inside) && payload.type !== "drop");
 
       if (inside && payload.type === "drop" && payload.paths.length) {
-        void importFiles(async () => Promise.all([...new Set(payload.paths)].map(async (path) => {
-          const [name, bytes] = await Promise.all([
-            basename(path),
-            invoke<ArrayBuffer>("read_dropped_document", { path }),
-          ]);
-          return new File([bytes], name);
+        void importFiles([...new Set(payload.paths)].map((path) => ({
+          name: path.split(/[\\/]/).at(-1) || "Файл",
+          read: async () => new Uint8Array(await invoke<ArrayBuffer>("read_dropped_document", { path })),
         })));
       }
     });
@@ -168,23 +172,27 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
   async function importLegacyFile(id: number) {
     try {
       const file = await loadKnowledgeFile(id);
-      if (active.current) await importFiles([file]);
+      if (active.current) await importFiles([fileImportSource(file)]);
     } catch (error) {
       if (active.current) setStatus(error instanceof Error ? error.message : "Не удалось прочитать файл.");
     }
   }
 
+  const failed = report.filter((result) => !result.ok);
+
   return (
     <section ref={dropArea} aria-labelledby={titleId} className="min-w-0 flex-1">
-      <h1 id={titleId} className="page-title mb-(--space-24)">База знаний</h1>
+      <header className="mb-(--space-24) space-y-(--space-6)">
+        <h1 id={titleId} className="page-title">База знаний</h1>
+        <p className="text-sm text-muted">Учебные материалы для курсов. Файлы хранятся на этом устройстве.</p>
+      </header>
 
-      <div
-        ref={picker}
-        className={`flex flex-col items-center gap-(--space-6) rounded-16 border border-dashed p-(--space-12) text-center sm:p-(--space-24) ${dragging ? "border-secondary bg-secondary-soft" : "border-secondary-line bg-surface"}`}
-      >
-        <Upload className="size-6 text-secondary" aria-hidden="true" />
-        <p className="text-sm font-semibold">Перетащи сюда файлы</p>
-        <p className="text-xs text-muted">PDF, TXT и Markdown</p>
+      <div ref={picker} data-dragging={dragging || undefined} className="study-drop-zone panel motion-enter-surface">
+        <span className="study-import-icon"><Upload aria-hidden="true" /></span>
+        <div className="space-y-(--space-3)">
+          <h2 className="font-semibold">{dragging ? "Отпусти, чтобы добавить файлы" : "Добавь учебные материалы"}</h2>
+          <p className="text-sm text-muted">Перетащи сюда PDF, TXT или Markdown либо выбери файлы.</p>
+        </div>
         <input
           ref={input}
           type="file"
@@ -192,13 +200,13 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
           accept=".pdf,.txt,.md"
           hidden
           onChange={(event) => {
-            const selection = Array.from(event.currentTarget.files ?? []);
+            const selection = Array.from(event.currentTarget.files ?? [], fileImportSource);
             event.currentTarget.value = "";
             void importFiles(selection);
           }}
         />
-        <Button variant="outline" className="mt-(--space-6) border-secondary-line text-secondary hover:bg-secondary-soft" type="button" disabled={loading || !desktop} onClick={() => input.current?.click()}>
-          <span>Выбрать файлы</span>
+        <Button variant="outline" className="border-secondary-line text-secondary hover:bg-secondary-soft" type="button" disabled={loading || !desktop} onClick={() => input.current?.click()}>
+          <span>{loading ? "Подожди…" : "Выбрать файлы"}</span>
         </Button>
       </div>
 
@@ -228,19 +236,57 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
           </div>
         </div>
       )}
-      {files.length > 0 && (
-        <ul aria-label="Добавленные файлы" className="mt-(--space-6) divide-y divide-line">
-          {files.map((file) => (
-            <li key={file.id} className="py-(--space-3) text-xs">
-              <span className="min-w-0 break-all">{file.filename} <span className="text-muted">({file.total_chunks} фрагм.)</span></span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <section className="study-document-list panel" aria-labelledby={`${titleId}-files`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-(--space-6)">
+          <h2 id={`${titleId}-files`} className="font-semibold">Добавленные файлы</h2>
+          <span className="text-xs text-muted tabular-nums">Всего {files.length}</span>
+        </div>
+        {files.length > 0 ? (
+          <ul className="mt-(--space-6) divide-y divide-line">
+            {files.map((file) => (
+              <li key={file.id} className="study-document-row">
+                <FileText aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">{file.filename}</span>
+                <span className="text-xs text-muted tabular-nums">{file.total_chunks} фрагм.</span>
+              </li>
+            ))}
+          </ul>
+        ) : !loading && <p className="mt-(--space-6) text-sm text-muted">Файлов пока нет.</p>}
+      </section>
       <p id={statusId} role="status" className="wrap-anywhere text-xs text-muted [&:not(:empty)]:mt-(--space-6)">
-        {status || (loading ? "Загрузка…" : files.length === 0 ? "Файлов пока нет" : "")}
+        {status || (loading ? "Загрузка…" : "")}
       </p>
       {progressValue !== undefined && <Progress value={progressValue} aria-labelledby={statusId} className="mt-(--space-3)" />}
+      {report.length > 0 && !loading && (
+        <section className="panel mt-(--space-12) space-y-(--space-6)" aria-labelledby={`${titleId}-report`}>
+          <h2 id={`${titleId}-report`} className="font-semibold">Итог импорта</h2>
+          {failed.length > 0 && (
+            <>
+              <ul className="divide-y divide-line">
+                {failed.map(({ file, message }, index) => (
+                  <li className="space-y-(--space-3) py-(--space-6) text-sm" key={index}>
+                    <p className="font-medium wrap-anywhere">{file.name}</p>
+                    <p className="text-error wrap-anywhere">{message}</p>
+                  </li>
+                ))}
+              </ul>
+              <Button type="button" variant="outline" onClick={() => void importFiles(failed.map(({ file }) => file), true)}>
+                Повторить неудачные ({failed.length})
+              </Button>
+            </>
+          )}
+          {report.some(({ ok }) => ok) && (
+            <details className="text-sm text-muted">
+              <summary className="cursor-pointer">Добавленные файлы ({report.length - failed.length})</summary>
+              <ul className="mt-(--space-3) space-y-(--space-3)">
+                {report.filter(({ ok }) => ok).map(({ file }, index) => (
+                  <li className="wrap-anywhere" key={index}>{file.name}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
       {legacyFiles.length > 0 && (
         <div className="mt-(--space-12) border-t border-line pt-(--space-12)">
           <h3 className="text-sm font-semibold">Ранее добавленные файлы</h3>

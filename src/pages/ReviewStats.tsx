@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { useLearning } from "@/providers/learning";
+import "./study.css";
 
 const FORECAST_DAYS = 14;
 const HISTORY_DAYS = 14;
@@ -35,9 +36,23 @@ const historyConfig = {
   reviews: { label: "Повторения", color: "var(--color-tertiary)" },
 } satisfies ChartConfig;
 
+function ChartData({ points, label }: { points: { label: string; value: number }[]; label: string }) {
+  return (
+    <details className="study-forecast border-t border-line pt-(--space-6) text-sm">
+      <summary className="cursor-pointer font-medium">Данные таблицей</summary>
+      <table className="mt-(--space-6)">
+        <thead><tr><th scope="col">Дата</th><th scope="col">{label}</th></tr></thead>
+        <tbody className="divide-y divide-line">
+          {points.map(({label: day, value}) => <tr key={day}><td>{day}</td><td>{value}</td></tr>)}
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
 function StatTile({ label, value, hint }: { label: string; value: number; hint?: string }) {
   return (
-    <Card className="gap-1">
+    <Card className="min-w-0 gap-1 wrap-anywhere">
       <CardDescription>{label}</CardDescription>
       <p className="text-2xl font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-muted">{hint}</p>}
@@ -120,8 +135,8 @@ export function ReviewStats({ now }: { now: Date }) {
   const busyDay = forecast.reduce((best, day) => (day.cards > best.cards ? day : best), forecast[0]);
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div className="space-y-3 min-w-0">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
         <StatTile label="Всего карточек" value={total} />
         <StatTile label="К повторению сейчас" value={dueNow} hint="по сроку" />
         <StatTile label="Просрочено" value={overdue} hint={overdue > 0 ? "лучше разобрать" : "нет"} />
@@ -160,8 +175,8 @@ export function ReviewStats({ now }: { now: Date }) {
             </BarChart>
           </ChartContainer>
         </CardContent>
+        <ChartData points={forecast.map(({ label, cards }) => ({ label, value: cards }))} label="Карточки" />
       </Card>
-
 
       <Card>
         <CardHeader>
@@ -192,6 +207,7 @@ export function ReviewStats({ now }: { now: Date }) {
             </BarChart>
           </ChartContainer>
         </CardContent>
+        <ChartData points={history.map(({ label, reviews }) => ({ label, value: reviews }))} label="Повторы" />
       </Card>
     </div>
   );

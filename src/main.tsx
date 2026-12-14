@@ -1,15 +1,17 @@
+import CalendarDays from "lucide-react/icons/calendar-days";
 import FolderOpen from "lucide-react/icons/folder-open";
 import GraduationCap from "lucide-react/icons/graduation-cap";
 import Layers from "lucide-react/icons/layers";
 import Repeat from "lucide-react/icons/repeat";
 import ChevronLeft from "lucide-react/icons/chevron-left";
 import SettingsIcon from "lucide-react/icons/settings";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { CurrentModule } from "@/components/CurrentModule";
 import { KnowledgeBase } from "@/components/KnowledgeBase";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CoursesPage } from "@/pages/CoursesPage";
+import { DemoPage } from "@/pages/DemoPage";
 import { AllReviews } from "@/pages/AllReviews";
 import { FlashcardReviewPage } from "@/pages/FlashcardReview";
 import { LearningPage } from "@/pages/LearningPage";
@@ -23,11 +25,15 @@ import { RoadmapPage } from "@/pages/RoadmapPage";
 import { ReviewStats } from "@/pages/ReviewStats";
 import type { LearningSnapshot } from "@/providers/mock/learning";
 import { Settings } from "@/pages/Settings";
+import { TodayPage } from "@/pages/TodayPage";
 import { getLessonSources } from "@/lib/rag-runtime";
 import appIcon from "@/assets/kerno-icon.png";
+import "katex/dist/katex.min.css";
 import "./styles.css";
+import "./components/lesson-diagram.css";
 
 const sections = [
+  { id: "today", href: "#/today", Icon: CalendarDays, iconColor: "text-primary" },
   { id: "courses", href: "#/courses", Icon: Layers, iconColor: "text-primary" },
   { id: "learning", href: "#/learning", Icon: GraduationCap, iconColor: "text-primary" },
   { id: "review", href: "#/review", Icon: Repeat, iconColor: "text-tertiary" },
@@ -35,6 +41,7 @@ const sections = [
 ] as const;
 
 const pageTitles = {
+  today: "На сегодня",
   courses: "Курсы",
   learning: "Обучение",
   roadmap: "Карта курса",
@@ -88,6 +95,11 @@ function getRoute() {
 function App() {
   const courses = useSyncExternalStore(subscribeCourses, getCourses);
   const selectedId = useSyncExternalStore(subscribeCourses, getSelectedCourseId);
+  const route = useSyncExternalStore(subscribeToLocation, getRoute);
+  if (route === "#/demo" || route === "#/demo/review" || route === "#/demo/review/mistakes") {
+    return <DemoPage review={route !== "#/demo"} mistakesOnly={route.endsWith("/mistakes")} />;
+  }
+  if (route === "#/today") return <Workspace />;
   const planned = courses.find(({ id }) => id === selectedId);
   return planned
     ? <PlannedCourseWorkspace key={planned.id} course={planned} />
@@ -131,10 +143,11 @@ function PlannedCourseWorkspace({ course }: { course: AppCourse }) {
 
 function Workspace({ course, learning }: { course?: AppCourse; learning?: Learning }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+  const mainRef = useRef<HTMLElement>(null);
   const narrow = useSyncExternalStore(subscribeToNarrowWindow, isNarrowWindow);
   const compact = narrow || sidebarCollapsed;
   const route = useSyncExternalStore(subscribeToLocation, getRoute);
-  const [, section, entityId] = route.split("/");
+  const [, section, entityId, scope] = route.split("/");
   const page = !section ? "welcome"
     : section === "diagnostics" ? "learning"
     : Object.hasOwn(pageTitles, section) ? section as keyof typeof pageTitles
@@ -159,7 +172,10 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
     : null;
   const topicById = (id: string) => modules.flatMap(({ lessons }) => lessons).find((topic) => topic.id === id);
   const selectedLesson = entityId ? topicById(entityId) : currentLesson;
-  const reviewLesson = page === "review" && entityId ? topicById(entityId) : undefined;
+  const reviewLesson = (page === "review" || page === "all-reviews") && entityId ? topicById(entityId) : undefined;
+  const quizMistakesOnly = Boolean(reviewLesson) && scope === "mistakes";
+  const quickReview = page === "review" && !entityId && scope === "quick";
+  const reviewHeading = quickReview ? "Быстрое повторение" : quizMistakesOnly ? "Ошибки мини-теста" : page !== "welcome" ? pageTitles[page] : "";
   const [, setClockTick] = useState(0);
   const now = new Date();
   const queue = learning?.listDueCards(now) ?? [];
@@ -187,6 +203,14 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    // Let route content mount first. Lesson content moves focus to its own
+    // heading when the cached or generated article becomes available.
+    const main = mainRef.current;
+    if (main) {
+      const heading = main.querySelector("h1");
+      if (heading) heading.tabIndex = -1;
+      (heading ?? main).focus({ preventScroll: true });
+    }
   }, [route]);
 
   if (page === "welcome") {
@@ -208,6 +232,9 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
 
   return (
     <div className="workspace grid min-h-dvh" data-sidebar-compact={compact}>
+      <button type="button" className="workspace-skip" onClick={() => mainRef.current?.focus()}>
+        К содержимому
+      </button>
       <header className="workspace-rail sticky top-0 flex h-dvh min-w-0 flex-col self-start border-r border-line bg-rail px-(--space-6) py-(--space-6) sm:px-(--space-12) sm:py-(--space-12)">
         <div className="sidebar-head relative shrink-0">
           <a className="sidebar-item sidebar-row min-h-8 rounded-8 text-lg font-semibold tracking-tight text-ink" href="#/" aria-label="Kerno">
@@ -278,8 +305,12 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
 
       <main
         key={page}
+        ref={mainRef}
+        tabIndex={-1}
+        aria-label="Содержимое"
         className={`workspace-main workspace-view w-full min-w-0 px-(--space-12) py-(--space-24) ${
-          page === "lesson" ? "mx-auto max-w-[60rem] lg:px-(--space-24)" : "mx-auto max-w-4xl sm:px-(--space-24) lg:px-(--space-48)"
+          page === "lesson" ? "mx-auto max-w-[72rem] lg:px-(--space-24)" : page === "today" || page === "learning" || page === "courses" || page === "roadmap"
+            ? "mx-auto max-w-[74rem] sm:px-(--space-24) lg:px-(--space-48)" : "mx-auto max-w-4xl sm:px-(--space-24) lg:px-(--space-48)"
         } ${page === "knowledge" ? "flex min-h-dvh flex-col" : ""}`}
       >
         {course && inLearningSubpage && (
@@ -288,7 +319,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
           </a>
         )}
         {page !== "courses" && page !== "knowledge" && (page !== "lesson" || !course) && (
-          <h1 className="page-title mb-(--space-24) wrap-break-word">{pageTitles[page]}</h1>
+          <h1 className="page-title mb-(--space-24) wrap-break-word">{reviewHeading}</h1>
         )}
         {needsCourse && !course && (
           <section className="panel space-y-(--space-12)">
@@ -299,16 +330,17 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
         {course && (page === "review" || inReviewSubpage) && (
           <nav aria-label="Разделы повторения" className="mb-(--space-12) flex flex-wrap gap-(--space-6)">
             <Button asChild variant={page === "review" ? "default" : "outline"}>
-              <a href="#/review" aria-current={page === "review" && !entityId ? "page" : undefined}>К повторению</a>
+              <a href="#/review" aria-current={page === "review" && !entityId && !quickReview ? "page" : undefined}>К повторению</a>
             </Button>
             <Button asChild variant={page === "all-reviews" ? "default" : "outline"}>
-              <a href="#/all-reviews" aria-current={page === "all-reviews" ? "page" : undefined}>Все карточки</a>
+              <a href="#/all-reviews" aria-current={page === "all-reviews" && !entityId ? "page" : undefined}>Все карточки</a>
             </Button>
             <Button asChild variant={page === "stats" ? "default" : "outline"}>
               <a href="#/stats" aria-current={page === "stats" ? "page" : undefined}>Статистика</a>
             </Button>
           </nav>
         )}
+        {page === "today" && <TodayPage />}
         {page === "courses" && <CoursesPage />}
         {page === "learning" && course && (
           <LearningPage
@@ -322,7 +354,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
             cardsDue={dueCards ? today : null}
           />
         )}
-        {page === "roadmap" && roadmapCourse && <RoadmapPage course={roadmapCourse} modules={modules} />}
+        {page === "roadmap" && roadmapCourse && <RoadmapPage course={roadmapCourse} modules={modules} action={nextLearningAction} />}
         {page === "lesson" && course && (selectedLesson
           ? <PlannedLessonPage key={selectedLesson.id} topic={selectedLesson} />
           : <section className="panel lesson-article space-y-(--space-12)">
@@ -332,13 +364,18 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
         {page === "exam" && course && <ModuleExam key={entityId} module={modules.find(({ id }) => id === entityId)} planned />}
         {page === "review" && course && (entityId && !reviewLesson
           ? <a href="#/review" className="text-sm text-primary underline">Урок не найден. Все карточки курса</a>
-          : <FlashcardReviewPage key={reviewLesson?.id ?? course.id}
-              queue={reviewLesson ? queue.filter(({ lessonId }) => lessonId === reviewLesson.id) : queue}
+          : <FlashcardReviewPage key={route}
+              queue={reviewLesson ? queue.filter(({ lessonId, sourceType }) => lessonId === reviewLesson.id
+                && (!quizMistakesOnly || sourceType === "QUIZ_MISTAKE")) : queue}
               lesson={reviewLesson}
+              mistakesOnly={quizMistakesOnly}
+              quick={quickReview}
             />)}
-        {page === "all-reviews" && course && <AllReviews now={now} />}
+        {page === "all-reviews" && course && (entityId && !reviewLesson
+          ? <a href="#/all-reviews" className="text-sm text-primary underline">Урок не найден. Все карточки курса</a>
+          : <AllReviews key={route} now={now} mistakeLesson={quizMistakesOnly ? reviewLesson : undefined} />)}
         {page === "stats" && course && <ReviewStats now={now} />}
-        {page === "settings" && <Settings />}
+        {page === "settings" && <Settings key={entityId ?? "settings"} courseSetup={entityId === "course-setup"} />}
         {page === "knowledge" && (
           <KnowledgeBase key={course?.id ?? "library"} courseId={course?.id} />
         )}
@@ -354,6 +391,26 @@ for (const type of ["dragover", "drop"]) {
 
 const root = createRoot(document.getElementById("root")!);
 
+function StorageRecovery() {
+  const route = useSyncExternalStore(subscribeToLocation, getRoute);
+  if (route === "#/demo" || route === "#/demo/review" || route === "#/demo/review/mistakes") {
+    return <DemoPage memoryOnly review={route !== "#/demo"} mistakesOnly={route.endsWith("/mistakes")} />;
+  }
+  return (
+    <main className="m-(--space-24) space-y-(--space-12)">
+      <h1 className="page-title flex items-center gap-(--space-12)">
+        <img className="brand-mark" src={appIcon} width={32} height={32} alt="" />
+        Kerno
+      </h1>
+      <p role="alert">Не удалось открыть хранилище обучения.</p>
+      <div className="flex flex-wrap gap-(--space-6)">
+        <Button type="button" onClick={() => { void start(); }}>Повторить</Button>
+        <Button asChild variant="outline"><a href="#/demo">Открыть демоурок</a></Button>
+      </div>
+    </main>
+  );
+}
+
 async function start() {
   root.render(
     <p role="status" className="m-(--space-24) flex items-center gap-(--space-12) text-sm text-muted">
@@ -366,16 +423,7 @@ async function start() {
     root.render(<App />);
   } catch (error) {
     console.error("Kerno learning initialization failed", error);
-    root.render(
-      <main className="m-(--space-24) space-y-(--space-12)">
-        <h1 className="page-title flex items-center gap-(--space-12)">
-          <img className="brand-mark" src={appIcon} width={32} height={32} alt="" />
-          Kerno
-        </h1>
-        <p role="alert">Не удалось открыть хранилище обучения.</p>
-        <Button type="button" onClick={() => { void start(); }}>Повторить</Button>
-      </main>,
-    );
+    root.render(<StorageRecovery />);
   }
 }
 

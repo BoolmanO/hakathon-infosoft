@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Button } from "@/components/ui/button";
 import { LessonPage } from "@/pages/LessonPage";
 import { useLearning } from "@/providers/learning";
+import { rememberTodayLesson } from "@/providers/today";
 import type { LessonStage } from "@/lib/lesson-methodist";
 import type { RoadmapLesson } from "@/providers/types";
 
@@ -25,7 +26,11 @@ export function PlannedLessonPage({ topic }: { topic: RoadmapLesson }): ReactEle
     learning.loadLesson(topic.id, (stage) => {
       if (active) setLoad({ status: "loading", stage });
     }).then(
-      () => { if (active) setLoad({ status: "ready" }); },
+      () => {
+        if (!active) return;
+        rememberTodayLesson(learning.getCourse().id, topic.id);
+        setLoad({ status: "ready" });
+      },
       (error: unknown) => {
         if (!active) return;
         const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Не удалось подготовить урок.";
@@ -42,7 +47,7 @@ export function PlannedLessonPage({ topic }: { topic: RoadmapLesson }): ReactEle
   if (load.status === "ready") return <LessonPage lesson={learning.getLesson(topic.id)} focusOnLoad />;
 
   return (
-    <section className="panel lesson-article lesson-view space-y-(--space-12)" aria-labelledby="topic-title">
+    <section className="panel lesson-article lesson-view motion-enter-surface space-y-(--space-12)" aria-labelledby="topic-title">
       <h1 id="topic-title" ref={stateHeading} tabIndex={-1} className="page-title wrap-anywhere">{topic.title}</h1>
       {topic.summary && <p className="text-sm text-muted wrap-anywhere">{topic.summary}</p>}
       {load.status === "loading" ? (

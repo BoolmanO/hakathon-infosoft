@@ -1,17 +1,24 @@
-import type { ReactElement } from "react";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import "katex/dist/katex.min.css";
+import { LessonDiagram } from "@/components/LessonDiagram";
 
 const lessonHeading: Components["h2"] = ({ node: _node, ...props }) => <h2 {...props} tabIndex={-1} />;
 
 const lessonComponents: Components = {
   h1: lessonHeading,
   h2: lessonHeading,
-  pre: ({ children }) => <pre tabIndex={0} aria-label="Блок кода">{children}</pre>,
+  pre: ({ children }) => {
+    if (isValidElement<{ className?: string; children?: ReactNode }>(children)
+      && children.type === "code" && children.props.className?.split(/\s+/).includes("language-kerno-diagram")
+      && typeof children.props.children === "string") {
+      return <LessonDiagram source={children.props.children} />;
+    }
+    return <pre tabIndex={0} aria-label="Блок кода">{children}</pre>;
+  },
   table: ({ children }) => (
     <div className="lesson-table" role="region" aria-label="Таблица" tabIndex={0}>
       <table>{children}</table>

@@ -8,6 +8,8 @@ export type AppCourse = CourseInfo & {
   plan?: CoursePlan;
 };
 
+type CourseLoadIssue = Pick<CourseInfo, "id" | "title">;
+
 type StoredCourse = {
   id: string;
   title: string;
@@ -84,6 +86,7 @@ const listeners = new Set<() => void>();
 // Стабильный снапшот для useSyncExternalStore: новый массив создаётся только
 // при реальном изменении списка, иначе React уходит в бесконечный рендер.
 let coursesSnapshot: AppCourse[] = storedCourses.map(toAppCourse);
+let courseLoadIssues: CourseLoadIssue[] = [];
 
 function emit() {
   for (const listener of listeners) listener();
@@ -124,31 +127,50 @@ export async function initializeCourses(prepare: (course: AppCourse) => Promise<
     "SELECT id, title, goal, plan_json FROM courses WHERE id LIKE 'course-%' ORDER BY created_at, id",
   );
   const publishedIds = new Set(rows.filter(({ plan_json }) => plan_json !== null).map(({ id }) => id));
-  const recovered = [];
+  const recovered: StoredCourse[] = [];
+  const issues: CourseLoadIssue[] = [];
+  const unavailableIds = new Set<string>();
+  const unmigrated: StoredCourse[] = [];
   for (const { id, title, goal, plan_json } of rows) {
-    if (!plan_json) continue;
-    const plan: unknown = JSON.parse(plan_json);
-    if (!isPlan(plan)) throw new Error("Не удалось прочитать сохранённый план курса.");
-    recovered.push({ id, title, description: goal ?? plan.summary, plan });
+    if (plan_json === null) continue;
+    try {
+      const plan: unknown = JSON.parse(plan_json);
+      if (!isPlan(plan)) throw new Error("Повреждённый план курса.");
+      recovered.push({ id, title, description: goal ?? plan.summary, plan });
+    } catch (error) {
+      console.warn("Kerno skipped an unreadable course", id, error);
+      unavailableIds.add(id);
+      issues.push({ id, title });
+    }
   }
 
   for (const legacy of readCourses()) {
-    if (publishedIds.has(legacy.id)) continue;
-    if (legacy.plan) {
-      await prepare(toAppCourse(legacy));
-      await publishPlan(legacy.id, legacy.plan);
+    if (publishedIds.has(legacy.id)) {
+      if (unavailableIds.has(legacy.id)) unmigrated.push(legacy);
+      continue;
     }
-    recovered.push(legacy);
+    try {
+      if (legacy.plan) {
+        await prepare(toAppCourse(legacy));
+        await publishPlan(legacy.id, legacy.plan);
+      }
+      recovered.push(legacy);
+    } catch (error) {
+      console.warn("Kerno could not migrate a course", legacy.id, error);
+      issues.push({ id: legacy.id, title: legacy.title });
+      unmigrated.push(legacy);
+    }
   }
 
-  // Keep old browser-only entries that have no generated plan.
+  // Keep old browser drafts and unreadable/migration-failed backups for recovery.
   try {
-    const drafts = recovered.filter(({ plan }) => !plan);
+    const drafts = [...recovered.filter(({ plan }) => !plan), ...unmigrated];
     if (drafts.length) getStorage()?.setItem(COURSES_KEY, JSON.stringify(drafts));
     else getStorage()?.removeItem(COURSES_KEY);
   } catch {
     // SQLite is authoritative for published plans.
   }
+  courseLoadIssues = issues;
   commitCourses(recovered, recovered.some(({ id }) => id === selectedId) ? selectedId : null);
 }
 
@@ -157,6 +179,10 @@ export function subscribeCourses(listener: () => void) {
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function getCourseLoadIssues(): CourseLoadIssue[] {
+  return courseLoadIssues;
 }
 
 export function getCourses(): AppCourse[] {

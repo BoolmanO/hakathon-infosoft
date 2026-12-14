@@ -3,6 +3,7 @@ import type {
   LessonStatus, LessonThesis, LessonTopic, LessonView, Question, ReviewLog, ReviewRating, RoadmapLesson, RoadmapModule,
 } from "../types";
 import { assessmentView, grade, type Assessment } from "./assessment";
+import { mistakeCardId } from "../mistake-cards";
 import { newSchedule, nextSchedule, previewSchedule } from "./scheduler";
 
 export type LearningSnapshot = {
@@ -197,7 +198,7 @@ export function createMockLearningProvider({ clock = () => new Date(), snapshot,
     const sourceType = assessment.kind === "exam" ? "EXAM_MISTAKE" : "QUIZ_MISTAKE";
     const mistakes = result.answers
       .filter(({ answered, correct }) => answered && !correct)
-      .map((answer) => makeCard(`${sourceType}:${assessment.id}:${answer.questionId}`, sourceType, {
+      .map((answer) => makeCard(mistakeCardId(sourceType, assessment.id, answer.questionId), sourceType, {
         frontMd: answer.promptMd,
         backMd: `${answer.correctAnswerMd}\n\n${answer.explanationMd}`,
         lessonId: answer.lessonId,
@@ -208,11 +209,19 @@ export function createMockLearningProvider({ clock = () => new Date(), snapshot,
     const added = appendCards(state.cards, [...mistakes, ...theses]);
     result.addedCardIds = added.map(({ id }) => id);
 
+    // A repeat mistake is a new reason to revisit the existing card. Bring it
+    // forward without duplicating it or discarding its FSRS/review history.
+    const quizMistakeIds = sourceType === "QUIZ_MISTAKE" ? new Set(mistakes.map(({ id }) => id)) : null;
+    const existing = quizMistakeIds?.size ? state.cards.map((card) =>
+      quizMistakeIds.has(card.id) && Date.parse(card.schedule.dueAt) > now.getTime()
+        ? { ...card, schedule: { ...card.schedule, dueAt: now.toISOString() } }
+        : card) : state.cards;
+
     commit({
       ...state,
       completed: lessonId ? [...new Set([...state.completed, lessonId])] : state.completed,
       attempts: [...state.attempts, result],
-      cards: [...state.cards, ...added],
+      cards: [...existing, ...added],
     });
     return result;
   }

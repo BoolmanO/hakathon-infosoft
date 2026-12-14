@@ -1,6 +1,6 @@
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps } from "react";
+import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import { cn } from "@/lib/utils";
 
 // Adapted from the shadcn/ui New York button.
@@ -17,13 +17,12 @@ const buttonVariants = cva(
   },
 );
 
-export function Button({
-  className,
-  variant,
-  asChild = false,
-  ...props
-}: ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
+type ButtonProps = ComponentPropsWithoutRef<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean };
+
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { className, variant, asChild = false, ...props }, ref,
+) {
   const Component = asChild ? Slot : "button";
 
-  return <Component data-slot="button" className={cn(buttonVariants({ variant, className }))} {...props} />;
-}
+  return <Component ref={ref} data-slot="button" className={cn(buttonVariants({ variant, className }))} {...props} />;
+});
