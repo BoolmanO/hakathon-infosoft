@@ -133,14 +133,22 @@ export async function openPlannedLearning(course: CourseInfo, plan?: CoursePlan,
   return openCourse(createMockLearningProvider({ catalog: options.catalog }), options);
 }
 
-let demoInBrowser: Learning | undefined;
+let demoInMemory: Learning | undefined;
 
 /** Demo content is baked into the app. No generator or source lookup is attached. */
-export async function openDemoLearning(): Promise<Learning> {
+export async function openDemoLearning(memoryOnly = false): Promise<{ learning: Learning; temporary: boolean }> {
   const options = { catalog: demoCatalog };
   const initial = () => createMockLearningProvider({ catalog: demoCatalog, snapshot: createDemoSnapshot() });
-  if (isTauri()) return openCourse(initial(), options);
-  return demoInBrowser ??= createLearning(initial(), null, options);
+  const desktop = isTauri();
+  if (desktop && !memoryOnly) {
+    try {
+      return { learning: await openCourse(initial(), options), temporary: false };
+    } catch (error) {
+      console.warn("Kerno using temporary demo progress", error);
+    }
+  }
+  demoInMemory ??= createLearning(initial(), null, options);
+  return { learning: demoInMemory, temporary: desktop };
 }
 
 export const LearningContext = createContext<Learning | null>(null);

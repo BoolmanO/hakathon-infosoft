@@ -1,3 +1,4 @@
+import CalendarDays from "lucide-react/icons/calendar-days";
 import FolderOpen from "lucide-react/icons/folder-open";
 import GraduationCap from "lucide-react/icons/graduation-cap";
 import Layers from "lucide-react/icons/layers";
@@ -24,6 +25,7 @@ import { RoadmapPage } from "@/pages/RoadmapPage";
 import { ReviewStats } from "@/pages/ReviewStats";
 import type { LearningSnapshot } from "@/providers/mock/learning";
 import { Settings } from "@/pages/Settings";
+import { TodayPage } from "@/pages/TodayPage";
 import { getLessonSources } from "@/lib/rag-runtime";
 import appIcon from "@/assets/kerno-icon.png";
 import "katex/dist/katex.min.css";
@@ -31,6 +33,7 @@ import "./styles.css";
 import "./components/lesson-diagram.css";
 
 const sections = [
+  { id: "today", href: "#/today", Icon: CalendarDays, iconColor: "text-primary" },
   { id: "courses", href: "#/courses", Icon: Layers, iconColor: "text-primary" },
   { id: "learning", href: "#/learning", Icon: GraduationCap, iconColor: "text-primary" },
   { id: "review", href: "#/review", Icon: Repeat, iconColor: "text-tertiary" },
@@ -38,6 +41,7 @@ const sections = [
 ] as const;
 
 const pageTitles = {
+  today: "На сегодня",
   courses: "Курсы",
   learning: "Обучение",
   roadmap: "Карта курса",
@@ -95,6 +99,7 @@ function App() {
   if (route === "#/demo" || route === "#/demo/review" || route === "#/demo/review/mistakes") {
     return <DemoPage review={route !== "#/demo"} mistakesOnly={route.endsWith("/mistakes")} />;
   }
+  if (route === "#/today") return <Workspace />;
   const planned = courses.find(({ id }) => id === selectedId);
   return planned
     ? <PlannedCourseWorkspace key={planned.id} course={planned} />
@@ -304,7 +309,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
         tabIndex={-1}
         aria-label="Содержимое"
         className={`workspace-main workspace-view w-full min-w-0 px-(--space-12) py-(--space-24) ${
-          page === "lesson" ? "mx-auto max-w-[72rem] lg:px-(--space-24)" : page === "learning" || page === "courses" || page === "roadmap"
+          page === "lesson" ? "mx-auto max-w-[72rem] lg:px-(--space-24)" : page === "today" || page === "learning" || page === "courses" || page === "roadmap"
             ? "mx-auto max-w-[74rem] sm:px-(--space-24) lg:px-(--space-48)" : "mx-auto max-w-4xl sm:px-(--space-24) lg:px-(--space-48)"
         } ${page === "knowledge" ? "flex min-h-dvh flex-col" : ""}`}
       >
@@ -335,6 +340,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
             </Button>
           </nav>
         )}
+        {page === "today" && <TodayPage />}
         {page === "courses" && <CoursesPage />}
         {page === "learning" && course && (
           <LearningPage
@@ -385,6 +391,26 @@ for (const type of ["dragover", "drop"]) {
 
 const root = createRoot(document.getElementById("root")!);
 
+function StorageRecovery() {
+  const route = useSyncExternalStore(subscribeToLocation, getRoute);
+  if (route === "#/demo" || route === "#/demo/review" || route === "#/demo/review/mistakes") {
+    return <DemoPage memoryOnly review={route !== "#/demo"} mistakesOnly={route.endsWith("/mistakes")} />;
+  }
+  return (
+    <main className="m-(--space-24) space-y-(--space-12)">
+      <h1 className="page-title flex items-center gap-(--space-12)">
+        <img className="brand-mark" src={appIcon} width={32} height={32} alt="" />
+        Kerno
+      </h1>
+      <p role="alert">Не удалось открыть хранилище обучения.</p>
+      <div className="flex flex-wrap gap-(--space-6)">
+        <Button type="button" onClick={() => { void start(); }}>Повторить</Button>
+        <Button asChild variant="outline"><a href="#/demo">Открыть демоурок</a></Button>
+      </div>
+    </main>
+  );
+}
+
 async function start() {
   root.render(
     <p role="status" className="m-(--space-24) flex items-center gap-(--space-12) text-sm text-muted">
@@ -397,16 +423,7 @@ async function start() {
     root.render(<App />);
   } catch (error) {
     console.error("Kerno learning initialization failed", error);
-    root.render(
-      <main className="m-(--space-24) space-y-(--space-12)">
-        <h1 className="page-title flex items-center gap-(--space-12)">
-          <img className="brand-mark" src={appIcon} width={32} height={32} alt="" />
-          Kerno
-        </h1>
-        <p role="alert">Не удалось открыть хранилище обучения.</p>
-        <Button type="button" onClick={() => { void start(); }}>Повторить</Button>
-      </main>,
-    );
+    root.render(<StorageRecovery />);
   }
 }
 

@@ -10,15 +10,15 @@ import { LearningContext, openDemoLearning, type Learning } from "@/providers/le
 import { demoLessonId } from "@/providers/demo-course";
 import "./study.css";
 
-export function DemoPage({ review, mistakesOnly }: { review: boolean; mistakesOnly: boolean }) {
-  const [learning, setLearning] = useState<Learning>();
+export function DemoPage({ review, mistakesOnly, memoryOnly = false }: { review: boolean; mistakesOnly: boolean; memoryOnly?: boolean }) {
+  const [opened, setOpened] = useState<Awaited<ReturnType<typeof openDemoLearning>>>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    void openDemoLearning().then(
-      (loaded) => { if (active) setLearning(loaded); },
+    void openDemoLearning(memoryOnly).then(
+      (loaded) => { if (active) setOpened(loaded); },
       (error: unknown) => {
         if (!active) return;
         console.error("Kerno demo initialization failed", error);
@@ -26,9 +26,9 @@ export function DemoPage({ review, mistakesOnly }: { review: boolean; mistakesOn
       },
     );
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, memoryOnly]);
 
-  if (!learning) return (
+  if (!opened) return (
     <main className="demo-workspace">
       <section className="panel space-y-(--space-12)">
         <h1 className="page-title">Демоурок</h1>
@@ -44,13 +44,13 @@ export function DemoPage({ review, mistakesOnly }: { review: boolean; mistakesOn
   );
 
   return (
-    <LearningContext.Provider value={learning}>
-      <DemoReader learning={learning} review={review} mistakesOnly={mistakesOnly} />
+    <LearningContext.Provider value={opened.learning}>
+      <DemoReader learning={opened.learning} review={review} mistakesOnly={mistakesOnly} temporary={opened.temporary} />
     </LearningContext.Provider>
   );
 }
 
-function DemoReader({ learning, review, mistakesOnly }: { learning: Learning; review: boolean; mistakesOnly: boolean }) {
+function DemoReader({ learning, review, mistakesOnly, temporary }: { learning: Learning; review: boolean; mistakesOnly: boolean; temporary: boolean }) {
   const snapshot = useSyncExternalStore(learning.subscribe, learning.getSnapshot);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const allDue = learning.listDueCards();
@@ -83,6 +83,11 @@ function DemoReader({ learning, review, mistakesOnly }: { learning: Learning; re
           </nav>
         </section>
 
+        {temporary && (
+          <p role="status" className="panel border-tertiary-line bg-tertiary-soft text-sm">
+            Хранилище недоступно. Демо работает, но этот прогресс пропадёт после закрытия приложения.
+          </p>
+        )}
         {review ? (
           <section className="space-y-(--space-12)" aria-labelledby="demo-review-title">
             <h1 id="demo-review-title" ref={reviewTitle} tabIndex={-1} className="page-title">{mistakesOnly ? "Ошибки демоурока" : "Карточки демоурока"}</h1>

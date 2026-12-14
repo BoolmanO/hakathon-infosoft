@@ -4,10 +4,10 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { basename } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { importKnowledgeFiles, importLibraryFiles, listAvailableBooks, listDocuments, subscribeDocumentsChanged, type ConfirmPdfOcr, type KnowledgeDocument } from "@/lib/rag-runtime";
 import { listKnowledgeFiles, loadKnowledgeFile, type KnowledgeFile } from "@/lib/knowledge-files";
+import { fileImportSource, updateImportResults, type ImportFile, type ImportResult } from "@/services/rag/importBatch";
 import "@/pages/study.css";
 
 const progressLabels = {
@@ -33,6 +33,7 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
   const [loading, setLoading] = useState(true);
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState("");
+  const [report, setReport] = useState<ImportResult[]>([]);
   const [progressValue, setProgressValue] = useState<number>();
   const [ocrRequest, setOcrRequest] = useState<Parameters<ConfirmPdfOcr>[0]>();
   const desktop = isTauri();
@@ -101,25 +102,29 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
     setOcrRequest(undefined);
   }
 
-  const importFiles = useCallback(async (selection: File[] | (() => Promise<File[]>)) => {
-    if (!desktop || saving.current) return;
+  const importFiles = useCallback(async (files: readonly ImportFile[], retry = false) => {
+    if (!desktop || saving.current || !files.length) return;
     saving.current = true;
     setLoading(true);
     setStatus("");
+    if (!retry) setReport([]);
     try {
-      const files = typeof selection === "function" ? await selection() : selection;
-      if (!files.length) return;
       const updateProgress: Parameters<typeof importLibraryFiles>[1] = (progress, file, index) => {
         if (!active.current) return;
         const stage = progressLabels[progress.stage];
         setStatus(`${index + 1}/${files.length} · ${file.name} · ${stage} ${progress.completed}/${progress.total}`);
-        setProgressValue(100 * progress.completed / progress.total);
+        setProgressValue(progress.total ? 100 * progress.completed / progress.total : undefined);
       };
-      if (courseId) await importKnowledgeFiles(courseId, files, updateProgress, confirmOcr);
-      else await importLibraryFiles(files, updateProgress, confirmOcr);
-      if (active.current) setStatus(`Добавлено файлов: ${files.length}.`);
+      const results = courseId
+        ? await importKnowledgeFiles(courseId, files, updateProgress, confirmOcr)
+        : await importLibraryFiles(files, updateProgress, confirmOcr);
+      if (active.current) {
+        setReport((previous) => retry ? updateImportResults(previous, results) : results);
+        const count = results.filter(({ ok }) => ok).length;
+        setStatus(`${retry ? "После повтора: " : ""}Добавлено: ${count}. Не добавлено: ${results.length - count}.`);
+      }
     } catch (error) {
-      if (active.current) setStatus(error instanceof Error ? error.message : typeof error === "string" ? error : "Не удалось добавить файлы.");
+      if (active.current) setStatus(error instanceof Error ? error.message : "Не удалось начать импорт.");
     } finally {
       try {
         const documents = await loadDocuments();
@@ -152,12 +157,9 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
       setDragging(Boolean(inside) && payload.type !== "drop");
 
       if (inside && payload.type === "drop" && payload.paths.length) {
-        void importFiles(async () => Promise.all([...new Set(payload.paths)].map(async (path) => {
-          const [name, bytes] = await Promise.all([
-            basename(path),
-            invoke<ArrayBuffer>("read_dropped_document", { path }),
-          ]);
-          return new File([bytes], name);
+        void importFiles([...new Set(payload.paths)].map((path) => ({
+          name: path.split(/[\\/]/).at(-1) || "Файл",
+          read: async () => new Uint8Array(await invoke<ArrayBuffer>("read_dropped_document", { path })),
         })));
       }
     });
@@ -170,11 +172,13 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
   async function importLegacyFile(id: number) {
     try {
       const file = await loadKnowledgeFile(id);
-      if (active.current) await importFiles([file]);
+      if (active.current) await importFiles([fileImportSource(file)]);
     } catch (error) {
       if (active.current) setStatus(error instanceof Error ? error.message : "Не удалось прочитать файл.");
     }
   }
+
+  const failed = report.filter((result) => !result.ok);
 
   return (
     <section ref={dropArea} aria-labelledby={titleId} className="min-w-0 flex-1">
@@ -196,7 +200,7 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
           accept=".pdf,.txt,.md"
           hidden
           onChange={(event) => {
-            const selection = Array.from(event.currentTarget.files ?? []);
+            const selection = Array.from(event.currentTarget.files ?? [], fileImportSource);
             event.currentTarget.value = "";
             void importFiles(selection);
           }}
@@ -253,6 +257,36 @@ export function KnowledgeBase({ courseId }: { courseId?: string }) {
         {status || (loading ? "Загрузка…" : "")}
       </p>
       {progressValue !== undefined && <Progress value={progressValue} aria-labelledby={statusId} className="mt-(--space-3)" />}
+      {report.length > 0 && !loading && (
+        <section className="panel mt-(--space-12) space-y-(--space-6)" aria-labelledby={`${titleId}-report`}>
+          <h2 id={`${titleId}-report`} className="font-semibold">Итог импорта</h2>
+          {failed.length > 0 && (
+            <>
+              <ul className="divide-y divide-line">
+                {failed.map(({ file, message }, index) => (
+                  <li className="space-y-(--space-3) py-(--space-6) text-sm" key={index}>
+                    <p className="font-medium wrap-anywhere">{file.name}</p>
+                    <p className="text-error wrap-anywhere">{message}</p>
+                  </li>
+                ))}
+              </ul>
+              <Button type="button" variant="outline" onClick={() => void importFiles(failed.map(({ file }) => file), true)}>
+                Повторить неудачные ({failed.length})
+              </Button>
+            </>
+          )}
+          {report.some(({ ok }) => ok) && (
+            <details className="text-sm text-muted">
+              <summary className="cursor-pointer">Добавленные файлы ({report.length - failed.length})</summary>
+              <ul className="mt-(--space-3) space-y-(--space-3)">
+                {report.filter(({ ok }) => ok).map(({ file }, index) => (
+                  <li className="wrap-anywhere" key={index}>{file.name}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
       {legacyFiles.length > 0 && (
         <div className="mt-(--space-12) border-t border-line pt-(--space-12)">
           <h3 className="text-sm font-semibold">Ранее добавленные файлы</h3>

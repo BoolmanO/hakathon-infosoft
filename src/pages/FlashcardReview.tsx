@@ -1,10 +1,12 @@
+import { Button } from "@/components/ui/button";
 import Timer from "lucide-react/icons/timer";
-import { useEffect, useRef, useMemo, useState, type ReactElement } from "react";
+import { useContext, useEffect, useRef, useMemo, useState, type ReactElement } from "react";
 import { ManualCardForm } from "@/components/ManualCardForm";
 import { Markdown } from "@/components/Markdown";
-import { useLearning } from "@/providers/learning";
+import { LearningContext, type Learning } from "@/providers/learning";
+import { QUICK_REVIEW_LIMIT } from "@/providers/today";
 import { LEVEL_INTERVALS, EASY_STREAK_TO_LEVEL_UP, clampLevel, clampStreak } from "@/providers/mock/scheduler";
-import type { CardSource, Flashcard, LessonTopic, ReviewRating } from "@/providers/types";
+import type { CardSource, Flashcard, LessonTopic, ReviewRating, RoadmapModule } from "@/providers/types";
 
 const ratings = { 1: "Снова", 2: "Трудно", 3: "Хорошо", 4: "Легко" } as const;
 const ratingStyles = {
@@ -34,16 +36,29 @@ const faceClassName = "panel col-start-1 row-start-1 review-face flex min-h-52 f
 const faceControlClassName =
   "control inline-flex items-center bg-fill group-hover:bg-fill-hover group-has-[:focus-visible]:underline group-has-[:focus-visible]:underline-offset-4";
 
-export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = false, quick = false, demo = false }: {
+type ReviewScope = {
+  preview: Learning["previewReview"];
+  rate: Learning["reviewCard"];
+  roadmap: (card: Flashcard) => RoadmapModule[];
+  courseTitle: (card: Flashcard) => string;
+  openLesson: (card: Flashcard) => void;
+  close: () => void;
+};
+
+export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = false, quick = false, demo = false, scope }: {
   queue: Flashcard[];
   lesson?: LessonTopic;
   mistakesOnly?: boolean;
   quick?: boolean;
   demo?: boolean;
+  scope?: ReviewScope;
 }): ReactElement {
-  const learning = useLearning();
+  const learning = useContext(LearningContext);
+  const previewReview = scope?.preview ?? learning?.previewReview;
+  const reviewCard = scope?.rate ?? learning?.reviewCard;
+  if (!previewReview || !reviewCard) throw new Error("Хранилище обучения не подключено.");
   const reviewSurface = useRef<HTMLElement>(null);
-  const [quickIds] = useState(() => new Set(quick ? dueCards.slice(0, 5).map(({ id }) => id) : []));
+  const [quickIds] = useState(() => new Set(quick ? dueCards.slice(0, QUICK_REVIEW_LIMIT).map(({ id }) => id) : []));
   const [finishedQuickIds, setFinishedQuickIds] = useState(() => new Set<string>());
   const queue = quick ? dueCards.filter(({ id }) => quickIds.has(id) && !finishedQuickIds.has(id)) : dueCards;
   const [revealedId, setRevealedId] = useState<string>();
@@ -62,7 +77,7 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
   const card = lastOutcome?.card ?? queue[0];
   const revealed = card !== undefined && card.id === revealedId;
   const now = useMemo(() => new Date(), [reviewed, revealed, card?.id]);
-  const intervals = revealed && !lastOutcome ? learning.previewReview(card.id, now) : [];
+  const intervals = revealed && !lastOutcome ? previewReview(card.id, now) : [];
 
   // В старом хранилище карточки могут лежать без полей лестницы — считаем их началом.
   const cardLevel = clampLevel(card?.schedule.level);
@@ -77,12 +92,12 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
   // Карточка помечается модулем, чтобы было видно, откуда она пришла.
   const moduleTitle = useMemo(() => {
     if (!card) return null;
-    const modules = learning.getRoadmap();
+    const modules = scope?.roadmap(card) ?? learning?.getRoadmap() ?? [];
     const byCard = modules.find(({ id }) => id === card.moduleId);
     if (byCard) return { order: byCard.order, title: byCard.title };
     const byLesson = modules.find(({ lessons }) => lessons.some(({ id }) => id === card.lessonId));
     return byLesson ? { order: byLesson.order, title: byLesson.title } : null;
-  }, [card, learning]);
+  }, [card, learning, scope]);
 
   async function rate(rating: ReviewRating) {
     if (!card || !revealed || pending || lastOutcome) return;
@@ -91,7 +106,7 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
     setPending(true);
     setMessage("");
     try {
-      const updated = await learning.reviewCard(card.id, rating);
+      const updated = await reviewCard!(card.id, rating);
       setLastOutcome({ card, rating, dueAt: updated.schedule.dueAt });
       setReviewed((count) => count + 1);
       if (quick) setFinishedQuickIds((ids) => new Set(ids).add(card.id));
@@ -153,7 +168,15 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
             : <a href="#/review" className="text-primary underline-offset-4 hover:underline">Все карточки курса</a>}
         </div>
       )}
-      {!lesson && !demo && (quick || dueCards.length > 0) && (
+      {scope && (
+        <div className="flex flex-wrap items-center justify-between gap-(--space-6)">
+          <p className="text-sm text-muted wrap-anywhere">
+            {card ? `Курс: ${scope.courseTitle(card)}` : "Все мои курсы"}
+          </p>
+          <Button type="button" variant="outline" disabled={pending} onClick={scope.close}>На сегодня</Button>
+        </div>
+      )}
+      {!lesson && !demo && !scope && (quick || dueCards.length > 0) && (
         <div className="study-session-heading flex flex-wrap items-center justify-between gap-(--space-12)">
           <div className="space-y-(--space-3)">
             <p className="study-eyebrow"><Timer aria-hidden="true" />{quick ? "Короткая сессия" : "На сегодня"}</p>
@@ -287,8 +310,9 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
             </button>
           </div>
 
-          {card.lessonId && (
-            <a href={demo ? "#/demo" : `#/lesson/${card.lessonId}`} className="mt-(--space-6) inline-block text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
+          {card.lessonId && (scope
+            ? <button type="button" disabled={pending} className="lesson-text-action mt-(--space-6)" onClick={() => scope.openLesson(card)}>К уроку</button>
+            : <a href={demo ? "#/demo" : `#/lesson/${card.lessonId}`} className="mt-(--space-6) inline-block text-sm text-primary underline-offset-4 hover:underline">К уроку</a>
           )}
           {revealed && !lastOutcome && (
             <div
@@ -339,7 +363,9 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
           <h2 ref={completion} tabIndex={-1} id="completion-title" className="text-lg font-semibold">
             {quick && completed ? "Короткая сессия завершена" : completed ? "Сейчас повторять нечего" : "Нет карточек к повторению"}
           </h2>
-          {quick && completed > 0 && <p className="mt-(--space-6) text-sm text-muted">Остальные карточки остались в полной очереди.</p>}
+          {quick && completed > 0 && <p className="mt-(--space-6) text-sm text-muted">
+            {scope ? "Вернись на экран «На сегодня», чтобы увидеть оставшуюся очередь." : "Остальные карточки остались в полной очереди."}
+          </p>}
           {!completed && (
             <p className="mt-(--space-6) text-sm text-muted">
               Следующие карточки появятся по расписанию

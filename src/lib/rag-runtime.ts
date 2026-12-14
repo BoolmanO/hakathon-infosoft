@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import Database from "@tauri-apps/plugin-sql";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { chat } from "./llm";
+import { importBatch, type ImportFile, type ImportResult } from "../services/rag/importBatch";
 import { importDocument, type AtomicDocumentStore, type PreparedDocument } from "../services/rag/importDocuments";
 import { createLessonSourceProvider } from "../services/rag/lessonSources";
 import { readCitationExcerpt } from "../services/rag/citationExcerpt";
@@ -12,7 +13,7 @@ import type { ParsedChunk, RequestPdfOcr } from "../services/rag/parser";
 import type { ImportProgress } from "../services/rag/progress";
 
 const database = () => Database.get("sqlite:kerno.db");
-const pendingImports = new Map<string, Promise<void>>();
+const pendingImports = new Map<string, Promise<ImportResult[]>>();
 const libraryId = "kerno-library";
 
 type OcrDestination = { baseUrl: string; model: string };
@@ -120,10 +121,10 @@ export async function listAvailableBooks(): Promise<KnowledgeDocument[]> {
 }
 
 export function importLibraryFiles(
-  files: File[],
-  onProgress: (progress: ImportProgress, file: File, index: number) => void = () => {},
+  files: readonly ImportFile[],
+  onProgress: (progress: ImportProgress, file: ImportFile, index: number) => void = () => {},
   confirmOcr?: ConfirmPdfOcr,
-): Promise<void> {
+): Promise<ImportResult[]> {
   return importKnowledgeFiles(libraryId, files, onProgress, confirmOcr);
 }
 
@@ -174,28 +175,23 @@ export async function loadLibraryPlanningSources(documentIds: readonly string[])
 
 export async function importKnowledgeFiles(
   courseId: string,
-  files: File[],
-  onProgress: (progress: ImportProgress, file: File, index: number) => void,
+  files: readonly ImportFile[],
+  onProgress: (progress: ImportProgress, file: ImportFile, index: number) => void,
   confirmOcr?: ConfirmPdfOcr,
 ) {
   if (pendingImports.has(courseId)) throw new Error("В этом курсе уже идёт импорт файлов.");
-  const pending = (async () => {
-    for (const [index, file] of files.entries()) {
-      await configurePdfWorker(file.name);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      await importDocument(
-        documentStore, courseId, file.name, bytes,
-        (progress) => onProgress(progress, file, index),
-        pdfOcrRequest(confirmOcr),
-      );
-    }
-  })();
+  const pending = importBatch(files, async (file, index) => {
+    const bytes = await file.read();
+    await configurePdfWorker(file.name);
+    await importDocument(
+      documentStore, courseId, file.name, bytes,
+      (progress) => onProgress(progress, file, index),
+      pdfOcrRequest(confirmOcr),
+    );
+  });
   pendingImports.set(courseId, pending);
   try {
-    await pending;
-  } catch (error) {
-    if (typeof error === "string") throw new Error(error);
-    throw error;
+    return await pending;
   } finally {
     pendingImports.delete(courseId);
     // После импорта состав базы знаний изменился.
