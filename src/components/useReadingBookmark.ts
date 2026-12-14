@@ -10,12 +10,12 @@ function readingBlocks(prose: HTMLElement | null): HTMLElement[] {
 
 const guide = () => Math.min(80, Math.round(window.innerHeight * .2));
 
-export function useReadingBookmark(lessonId: string, text: string, prose: RefObject<HTMLElement>) {
+export function useReadingBookmark(lessonId: string, text: string, prose: RefObject<HTMLElement | null>) {
   const key = readingBookmarkKey(lessonId);
   const revision = useMemo(() => textRevision(text), [text]);
   const [bookmark, setBookmark] = useState<Bookmark | null>(null);
-  const pending = useRef<Bookmark>();
-  const timer = useRef<number>();
+  const pending = useRef<Bookmark | undefined>(undefined);
+  const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     try { setBookmark(parseReadingBookmark(localStorage.getItem(key), revision)); }

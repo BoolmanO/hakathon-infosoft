@@ -1,4 +1,8 @@
 import ArrowRight from "lucide-react/icons/arrow-right";
+import Play from "lucide-react/icons/play";
+import FolderOpen from "lucide-react/icons/folder-open";
+import books from "@/assets/books.svg?no-inline";
+import { Input } from "@/components/ui/input";
 import Layers from "lucide-react/icons/layers";
 import BookOpen from "lucide-react/icons/book-open";
 import Plus from "lucide-react/icons/plus";
@@ -216,9 +220,8 @@ function AddCourseForm({ onClose }: { onClose: () => void }): ReactElement {
         )}
         <label className="block space-y-(--space-3)">
           <span className="text-sm text-muted">Название курса ({pickedBooks.length ? "необязательно" : "обязательно"})</span>
-          <input
+          <Input
             ref={titleRef}
-            className="control w-full"
             value={title}
             disabled={busy}
             aria-invalid={titleError ? true : undefined}
@@ -598,17 +601,19 @@ export function CoursesPage(): ReactElement {
       )}
 
       {courses.length === 0 && !formOpen && (
-        <section className="course-empty panel grid justify-items-start gap-(--space-12)" aria-labelledby="first-course-title">
-          <span className="course-empty-icon" aria-hidden="true"><BookOpen /></span>
-          <div className="min-w-0 space-y-(--space-6)">
-            <h2 id="first-course-title" className="text-lg font-semibold">Создай первый курс</h2>
-            <p className="max-w-[44ch] text-sm text-muted">Укажи тему или выбери материалы. Kerno предложит план уроков, который можно проходить в своём темпе.</p>
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-(--space-12)">
+        <section className="course-empty panel" aria-labelledby="first-course-title">
+          <img src={books} width={254} height={184} alt="" />
+          <h2 id="first-course-title">Создай первый курс</h2>
+          <p>Укажи тему или выбери материалы. Kerno составит план уроков, которые можно проходить в своём темпе.</p>
+          <div className="flex flex-wrap justify-center gap-3">
             {addButton}
-            <Button asChild variant="outline"><a href="#/demo">Попробовать демоурок</a></Button>
-            <a href="#/knowledge" className="text-sm text-secondary underline underline-offset-4">Открыть базу знаний</a>
+            <Button asChild variant="outline">
+              <a href="#/demo"><Play aria-hidden="true" />Демоурок</a>
+            </Button>
           </div>
+          <a href="#/knowledge" className="study-inline-link text-secondary">
+            <FolderOpen aria-hidden="true" />Открыть базу знаний
+          </a>
         </section>
       )}
 
@@ -618,7 +623,7 @@ export function CoursesPage(): ReactElement {
             const active = course.id === selectedId;
             const lessons = course.plan?.modules.reduce((count, module) => count + module.lessons.length, 0) ?? 0;
             return (
-              <li key={course.id} className="study-course-card" data-active={active || undefined}>
+              <li key={course.id} className="panel study-course-card" data-active={active || undefined}>
                 <div className="study-course-top">
                   <BookOpen className="study-course-icon" aria-hidden="true" />
                   {active && <span className="study-chip">Текущий курс</span>}

@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import FlipHorizontal2 from "lucide-react/icons/flip-horizontal-2";
 import Timer from "lucide-react/icons/timer";
 import { useContext, useEffect, useRef, useMemo, useState, type ReactElement } from "react";
 import { ManualCardForm } from "@/components/ManualCardForm";
@@ -32,9 +33,9 @@ function formatInterval(dueAt: string, now: Date) {
     : `${Math.round(minutes / 1440)} дн.`;
 }
 
-const faceClassName = "panel col-start-1 row-start-1 review-face flex min-h-52 flex-col backface-hidden";
+const faceClassName = "panel col-start-1 row-start-1 review-face flex min-h-52 flex-col";
 const faceControlClassName =
-  "control inline-flex items-center bg-fill group-hover:bg-fill-hover group-has-[:focus-visible]:underline group-has-[:focus-visible]:underline-offset-4";
+  "control inline-flex items-center gap-2 bg-raised text-tertiary group-hover:bg-tertiary-soft group-has-[:focus-visible]:underline group-has-[:focus-visible]:underline-offset-4";
 
 type ReviewScope = {
   preview: Learning["previewReview"];
@@ -209,11 +210,9 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
 
       {card ? (
         <section ref={reviewSurface} aria-label="Текущая карточка">
-          <div className="group relative">
+          <div className="review-stack group relative">
             <div key={card.id} className="perspective-[1400px] motion-safe:animate-card-in">
-              <div
-                className={`grid transform-3d motion-safe:transition-transform motion-safe:duration-[var(--card-flip-duration)] motion-safe:ease-[cubic-bezier(0.3,0.8,0.3,1)] ${revealed ? "rotate-y-180" : ""}`}
-              >
+              <div className="card-flip" data-revealed={revealed}>
                 <div className={faceClassName} aria-hidden={revealed}>
                   <p className="text-sm text-tertiary capitalize">
                     {sources[card.sourceType]}
@@ -249,16 +248,16 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
                       })}
                     </span>
                   </div>
-                  <div className="mt-3 font-semibold"><Markdown links={false}>{card.frontMd}</Markdown></div>
+                  <div className="review-question"><Markdown links={false}>{card.frontMd}</Markdown></div>
                   <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>
-                      Показать ответ
+                      <FlipHorizontal2 className="size-4" aria-hidden="true" />Показать ответ
                     </span>
                     <kbd className="rounded-4 border border-line px-(--space-6) py-(--space-3) text-xs text-muted">Пробел</kbd>
                   </div>
                 </div>
 
-                <div id="card-answer" className={`${faceClassName} rotate-y-180 bg-tertiary-soft`} aria-hidden={!revealed}>
+                <div id="card-answer" className={`${faceClassName} bg-tertiary-soft`} aria-hidden={!revealed}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium text-tertiary">Ответ</p>
                     <div className="flex items-center gap-2 text-xs text-muted">
@@ -286,10 +285,10 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
                       </span>
                     </div>
                   </div>
-                  <div className="mt-2"><Markdown links={false}>{card.backMd}</Markdown></div>
+                  <div className="review-answer"><Markdown links={false}>{card.backMd}</Markdown></div>
                   <div className="mt-auto pt-3" aria-hidden="true">
                     <span className={faceControlClassName}>
-                      Показать вопрос
+                      <FlipHorizontal2 className="size-4" aria-hidden="true" />Показать вопрос
                     </span>
                   </div>
                 </div>
@@ -316,14 +315,15 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
           )}
           {revealed && !lastOutcome && (
             <div
-              className="mt-(--space-12) grid grid-cols-2 gap-(--space-6) motion-safe:animate-ratings-in sm:grid-cols-4"
+              className="review-ratings mt-(--space-12) grid grid-cols-2 gap-2 motion-safe:animate-ratings-in sm:grid-cols-4"
               role="group"
               aria-label="Оцените ответ"
             >
               {intervals.map(({ rating, dueAt }) => (
-                <button
+                <Button
+                  variant="outline"
                   key={rating}
-                  className={`control flex flex-col items-start gap-(--space-3) active:bg-fill-hover motion-safe:transition-[background-color,translate] motion-safe:hover:-translate-y-px ${ratingStyles[rating]}`}
+                  className={`flex-col gap-0 rounded-16 border-line px-2 py-2 ${ratingStyles[rating]}`}
                   type="button"
                   aria-keyshortcuts={String(rating)}
                   disabled={pending}
@@ -331,29 +331,30 @@ export function FlashcardReviewPage({ queue: dueCards, lesson, mistakesOnly = fa
                 >
                   <span>{ratings[rating]}</span>
                   <span className="text-xs text-muted tabular-nums">{formatInterval(dueAt, now)}</span>
-                </button>
+                </Button>
               ))}
             </div>
           )}
 
           {lastOutcome && (
             <div
-              className="mt-(--space-12) flex flex-wrap items-center justify-between gap-(--space-6) rounded-8 border border-tertiary-line bg-tertiary-soft p-(--space-12) text-sm text-tertiary motion-safe:animate-ratings-in"
+              className="mt-(--space-12) flex flex-wrap items-center justify-between gap-(--space-6) rounded-8 border border-tertiary-line bg-tertiary-soft p-(--space-12) text-sm text-tertiary motion-safe:animate-deck-done"
               role="status"
             >
               <p>
                 {ratings[lastOutcome.rating]} · следующее повторение{" "}
                 <span className="font-semibold">{dueDate.format(new Date(lastOutcome.dueAt))}</span>
               </p>
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 ref={continueButton}
                 disabled={pending}
                 onClick={continueAfterReview}
-                className="control bg-surface text-tertiary hover:bg-fill"
+                className="text-tertiary"
               >
                 Продолжить
-              </button>
+              </Button>
             </div>
           )}
 

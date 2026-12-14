@@ -28,7 +28,7 @@ export function ManualCardForm({ lessonId }: { lessonId?: string }): ReactElemen
   }
 
   return (
-    <details className="rounded-8 border border-line bg-surface p-(--space-12)">
+    <details className="panel p-4">
       <summary className="cursor-pointer text-sm font-medium">Добавить карточку</summary>
       <form onSubmit={submit} className="mt-(--space-12) grid gap-(--space-6)">
         <label className="text-sm" htmlFor={`${id}-front`}>Вопрос</label>

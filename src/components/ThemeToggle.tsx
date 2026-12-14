@@ -2,6 +2,8 @@ import Monitor from "lucide-react/icons/monitor";
 import Moon from "lucide-react/icons/moon";
 import Sun from "lucide-react/icons/sun";
 import { useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Button } from "@/components/ui/button";
 
 type Theme = "light" | "dark" | "system";
@@ -12,6 +14,11 @@ const themes = {
   dark: { Icon: Moon, label: "Тёмная тема", next: "system" },
   system: { Icon: Monitor, label: "Системная тема", next: "light" },
 } as const satisfies Record<Theme, { Icon: typeof Sun; label: string; next: Theme }>;
+
+const options = (["light", "system", "dark"] as const).map((value) => {
+  const { Icon, label } = themes[value];
+  return { value, label: "", icon: <Icon aria-hidden="true" />, "aria-label": label };
+});
 
 function readTheme(): Theme {
   try {
@@ -53,7 +60,8 @@ function applyThemeChange(apply: () => void) {
     apply();
     return;
   }
-  if (typeof document.startViewTransition !== "function") {
+  // WebKitGTK can terminate its web process when snapshotting the glass layers.
+  if (typeof document.startViewTransition !== "function" || (isTauri() && navigator.userAgent.includes("Linux"))) {
     playFallbackTransition();
     apply();
     return;
@@ -64,16 +72,14 @@ function applyThemeChange(apply: () => void) {
 export function ThemeToggle({
   className,
   compact = false,
-  sidebar = false,
 }: {
   className?: string;
   compact?: boolean;
-  sidebar?: boolean;
 }) {
   const [theme, setTheme] = useState(selectedTheme);
   const { Icon, label, next } = themes[theme];
 
-  function changeTheme() {
+  function changeTheme(next: Theme) {
     applyThemeChange(() => {
       selectedTheme = next;
       applyTheme(next);
@@ -86,16 +92,26 @@ export function ThemeToggle({
     });
   }
 
-  return (
+  if (compact) return (
     <Button
       type="button"
-      variant="outline"
-      className={`min-h-9 min-w-9 border-transparent bg-transparent px-(--space-6) hover:bg-fill ${sidebar ? "[&_svg]:size-6" : "[&_svg]:size-5"} ${className ?? ""}`}
-      onClick={changeTheme}
+      variant="clear"
+      className="size-10 p-0 [&_svg]:size-5"
+      onClick={() => changeTheme(next)}
       aria-label={`${label}. Следующая: ${themes[next].label.toLowerCase()}`}
     >
-      <Icon aria-hidden="true" className={sidebar ? "sidebar-glyph" : undefined} />
-      <span className={sidebar ? "sidebar-label" : compact ? "sr-only" : "sr-only sm:not-sr-only"}>{label}</span>
+      <Icon aria-hidden="true" />
     </Button>
+  );
+
+  return (
+    <GlassTabs
+      aria-label="Тема оформления"
+      options={options}
+      value={theme}
+      onValueChange={changeTheme}
+      highlightClassName="bg-raised shadow-sm"
+      className={`glass-tabs theme-tabs ${className ?? ""}`}
+    />
   );
 }

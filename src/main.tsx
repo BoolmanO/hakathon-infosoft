@@ -19,6 +19,7 @@ import { ModuleExam } from "@/pages/ModuleExam";
 import { PlannedLessonPage } from "@/pages/PlannedLessonPage";
 import { LearningContext, openPlannedLearning, type Learning } from "@/providers/learning";
 import { getCourses, getSelectedCourseId, initializeCourses, subscribeCourses, type AppCourse } from "@/providers/courses";
+import { GlassLayer } from "@/components/liquid-glass/glass-layer";
 import { Button } from "@/components/ui/button";
 import { WelcomeScreen } from "@/pages/WelcomeScreen";
 import { RoadmapPage } from "@/pages/RoadmapPage";
@@ -27,7 +28,7 @@ import type { LearningSnapshot } from "@/providers/mock/learning";
 import { Settings } from "@/pages/Settings";
 import { TodayPage } from "@/pages/TodayPage";
 import { getLessonSources } from "@/lib/rag-runtime";
-import appIcon from "@/assets/kerno-icon.png";
+import appIcon from "@/assets/book.svg?no-inline";
 import "katex/dist/katex.min.css";
 import "./styles.css";
 import "./components/lesson-diagram.css";
@@ -61,7 +62,7 @@ const getEmptySnapshot = () => emptySnapshot;
 const subscribeEmpty = () => () => {};
 
 const sidebarKey = "kerno.sidebar.collapsed";
-const narrowWindow = window.matchMedia("(max-width: 639px)");
+const narrowWindow = window.matchMedia("(max-width: 839px)");
 
 function readSidebarCollapsed() {
   try {
@@ -227,17 +228,17 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
     }
   }
 
-  const sidebarItemClassName = "sidebar-item sidebar-row relative min-h-8 rounded-8 text-sm text-muted hover:bg-fill hover:text-ink";
-  const navLinkClassName = `${sidebarItemClassName} nav-item aria-[current]:bg-primary-soft aria-[current]:font-semibold aria-[current]:text-primary`;
+  const navLinkClassName = "sidebar-item sidebar-row nav-item relative rounded-full";
+  const currentSection = inLearningSubpage ? "learning" : inReviewSubpage ? "review" : page;
 
   return (
     <div className="workspace grid min-h-dvh" data-sidebar-compact={compact}>
       <button type="button" className="workspace-skip" onClick={() => mainRef.current?.focus()}>
         К содержимому
       </button>
-      <header className="workspace-rail sticky top-0 flex h-dvh min-w-0 flex-col self-start border-r border-line bg-rail px-(--space-6) py-(--space-6) sm:px-(--space-12) sm:py-(--space-12)">
+      <header className="workspace-rail sticky flex min-w-0 flex-col self-start">
         <div className="sidebar-head relative shrink-0">
-          <a className="sidebar-item sidebar-row min-h-8 rounded-8 text-lg font-semibold tracking-tight text-ink" href="#/" aria-label="Kerno">
+          <a className="sidebar-item sidebar-row sidebar-brand" href="#/" aria-label="Kerno">
             <img className="brand-mark" src={appIcon} width={32} height={32} alt="" />
             <span className="sidebar-label">Kerno</span>
           </a>
@@ -245,7 +246,8 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
             <Button
               type="button"
               variant="outline"
-              className="sidebar-item sidebar-toggle size-6 min-h-0 p-0 [&_svg]:size-4"
+              size="sm"
+              className="sidebar-item sidebar-toggle size-8 p-0 [&_svg]:size-4"
               onClick={toggleSidebar}
               aria-expanded={!sidebarCollapsed}
               aria-controls="app-sidebar"
@@ -269,7 +271,7 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
                 </div>
               </div>
             )}
-            <nav className="sidebar-navigation flex flex-col gap-(--space-3)" aria-label="Основная навигация">
+            <nav className="sidebar-navigation flex flex-col gap-1" aria-label="Основная навигация">
               {sections.map(({ id, href, Icon, iconColor }) => {
                 const label = id === "review" ? "Повторение" : pageTitles[id];
                 return (
@@ -278,10 +280,10 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
                     className={`${navLinkClassName} ${id === "review" && dueCards > 0 ? "sidebar-review" : ""}`}
                     href={href}
                     aria-label={id === "review" ? `${label}: к повторению ${today}` : label}
-                    aria-current={page === id ? "page"
-                      : (id === "learning" && inLearningSubpage) || (id === "review" && inReviewSubpage) ? "location"
-                      : undefined}
+                    aria-current={currentSection === id ? (page === id ? "page" : "location") : undefined}
+                    data-glass-host={currentSection === id ? "" : undefined}
                   >
+                    {currentSection === id && <GlassLayer material="tinted" pull={false} swell={false} />}
                     <Icon aria-hidden="true" className={`sidebar-glyph size-6 ${iconColor}`} />
                     <span className="sidebar-label">{label}</span>
                     {id === "review" && dueCards > 0 && (
@@ -293,9 +295,11 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
             </nav>
           </div>
 
-          <div className="shrink-0 space-y-(--space-3) border-t border-line pt-(--space-6)">
-            <ThemeToggle className={`${sidebarItemClassName} w-full`} sidebar />
-            <a className={navLinkClassName} href="#/settings" aria-label="Настройки" aria-current={page === "settings" ? "page" : undefined}>
+          <div className="sidebar-footer">
+            <ThemeToggle compact={compact} />
+            <a className={navLinkClassName} href="#/settings" aria-label="Настройки" aria-current={page === "settings" ? "page" : undefined}
+              data-glass-host={page === "settings" ? "" : undefined}>
+              {page === "settings" && <GlassLayer material="tinted" pull={false} swell={false} />}
               <SettingsIcon aria-hidden="true" className="sidebar-glyph size-6" />
               <span className="sidebar-label">Настройки</span>
             </a>
@@ -308,8 +312,8 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
         ref={mainRef}
         tabIndex={-1}
         aria-label="Содержимое"
-        className={`workspace-main workspace-view w-full min-w-0 px-(--space-12) py-(--space-24) ${
-          page === "lesson" ? "mx-auto max-w-[72rem] lg:px-(--space-24)" : page === "today" || page === "learning" || page === "courses" || page === "roadmap"
+        className={`workspace-main workspace-view w-full min-w-0 px-(--space-12) py-(--space-24) lg:py-10 ${
+          page === "lesson" ? "mx-auto max-w-[72rem] sm:px-(--space-24)" : page === "today" || page === "learning" || page === "courses" || page === "roadmap"
             ? "mx-auto max-w-[74rem] sm:px-(--space-24) lg:px-(--space-48)" : "mx-auto max-w-4xl sm:px-(--space-24) lg:px-(--space-48)"
         } ${page === "knowledge" ? "flex min-h-dvh flex-col" : ""}`}
       >
@@ -322,8 +326,12 @@ function Workspace({ course, learning }: { course?: AppCourse; learning?: Learni
           <h1 className="page-title mb-(--space-24) wrap-break-word">{reviewHeading}</h1>
         )}
         {needsCourse && !course && (
-          <section className="panel space-y-(--space-12)">
-            <p className="text-sm text-muted">Выбери или создай курс, чтобы начать обучение и повторение.</p>
+          <section className="panel empty-section">
+            {page === "review" || inReviewSubpage
+              ? <Repeat aria-hidden="true" className="text-tertiary" />
+              : <GraduationCap aria-hidden="true" className="text-primary" />}
+            <h2>Сначала выбери курс</h2>
+            <p>Открой курс из библиотеки или создай новый по своим материалам.</p>
             <Button asChild><a href="#/courses">К курсам</a></Button>
           </section>
         )}

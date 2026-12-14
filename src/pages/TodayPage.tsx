@@ -1,3 +1,5 @@
+import books from "@/assets/books.svg?no-inline";
+import molecule from "@/assets/molecule.webp";
 import ArrowRight from "lucide-react/icons/arrow-right";
 import BookOpen from "lucide-react/icons/book-open";
 import Repeat from "lucide-react/icons/repeat";
@@ -10,7 +12,7 @@ import { FlashcardReviewPage } from "@/pages/FlashcardReview";
 
 type Entry = { course: AppCourse; learning: Learning };
 const plural = new Intl.PluralRules("ru");
-const dateFormat = new Intl.DateTimeFormat("ru", { dateStyle: "long" });
+const dateFormat = new Intl.DateTimeFormat("ru", { weekday: "long", day: "numeric", month: "long" });
 function cardLabel(n: number) {
   const form = plural.select(n);
   return `${n} ${form === "one" ? "карточка" : form === "few" ? "карточки" : "карточек"}`;
@@ -104,11 +106,12 @@ export function TodayPage() {
 
   return (
     <div className="space-y-(--space-12)">
-      <p className="text-sm text-muted">{dateFormat.format(new Date())} · Все мои курсы</p>
-      <div className="grid gap-(--space-12) grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))]">
-        <section className="panel min-w-0 space-y-(--space-12) border-primary-line bg-primary-soft motion-enter-surface" aria-labelledby="today-lesson-title">
+      <p className="today-date text-muted">{dateFormat.format(new Date())}</p>
+      <div className="today-grid">
+        <section className="panel today-item motion-enter-surface" aria-labelledby="today-lesson-title">
+          <img width={100} src={books} alt="" />
           <p className="study-eyebrow"><BookOpen aria-hidden="true" />{rememberedTopic ? "Продолжить чтение" : "Учёба"}</p>
-          <h2 id="today-lesson-title" className="text-xl font-semibold wrap-anywhere">{resumeTopic?.title ?? "Нет урока для продолжения"}</h2>
+          <h2 id="today-lesson-title" className="text-xl font-semibold wrap-anywhere">{resumeTopic?.title ?? "Открой курс для занятий"}</h2>
           {resumeTopic && resumeCourse ? (
             <>
               <p className="text-sm text-muted wrap-anywhere">{resumeCourse.course.title}</p>
@@ -116,12 +119,13 @@ export function TodayPage() {
                 Открыть урок <ArrowRight aria-hidden="true" />
               </Button>
             </>
-          ) : <Button asChild variant="outline"><a href="#/courses">К моим курсам</a></Button>}
+          ) : <Button asChild><a href="#/courses">К моим курсам <ArrowRight aria-hidden="true" /></a></Button>}
         </section>
-        <section className="panel min-w-0 space-y-(--space-12) border-tertiary-line bg-tertiary-soft motion-enter-surface" aria-labelledby="today-review-title">
+        <section className="panel today-item motion-enter-surface" aria-labelledby="today-review-title">
+          <img width={100} src={molecule} alt="" />
           <p className="study-eyebrow text-tertiary"><Repeat aria-hidden="true" />Интервальное повторение</p>
           <h2 id="today-review-title" ref={reviewTitle} tabIndex={-1} className="text-xl font-semibold">
-            {queue.length ? `${cardLabel(queue.length)} к повторению` : "Пока нет карточек к повторению"}
+            {queue.length ? `${cardLabel(queue.length)} к повторению` : "На сегодня карточек нет"}
           </h2>
           {queue.length > 0 ? (
             <>

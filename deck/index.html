@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kerno — презентация</title>
+<style>
+  /* Roboto лежит рядом с колодой: преза работает без интернета на сцене. */
+  @font-face{
+    font-family:"Roboto Local"; font-style:normal; font-weight:100 900; font-display:swap;
+    src:url("fonts/roboto-cyrillic-wght-normal.woff2") format("woff2");
+    unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+  }
+  @font-face{
+    font-family:"Roboto Local"; font-style:normal; font-weight:100 900; font-display:swap;
+    src:url("fonts/roboto-latin-wght-normal.woff2") format("woff2");
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  }
+
+  /* ===== Дизайн-токены Kerno (из src/styles.css) ===== */
+  :root{
+    --space-1:1px; --space-3:3px; --space-6:6px; --space-12:12px; --space-24:24px; --space-48:48px;
+    --radius-2:2px; --radius-4:4px; --radius-8:8px; --radius-16:16px; --radius-32:32px;
+    --font-sans:"Roboto", "Segoe UI", "Noto Sans", system-ui, sans-serif;
+
+    --canvas:#f0ebe3; --rail:#e8e0d8; --surface:#fbf8f1; --raised:#fffdf7;
+    --ink:#342338; --muted:#655562; --line:#ded1d2; --control-line:#8c7286;
+    --fill:#eee4e9; --fill-hover:#e7d8e3;
+
+    --primary:#643069; --primary-hover:#4c2254; --primary-soft:#f1e4f0; --primary-line:#ccaecc; --primary-fg:#fffaf7;
+    --secondary:#17564e; --secondary-soft:#deece3; --secondary-line:#91b3a0;
+    --tertiary:#913e5e; --tertiary-soft:#f2e3e8; --tertiary-line:#ceb0bd;
+    --quaternary:#75491d; --quaternary-soft:#f3ebdb; --quaternary-line:#d4bc98;
+    --error:#a42f3e; --great:#296046;
+    --deco-gold:#967547; --deco-steel:#686677;
+
+    --shadow-2:0 12px 24px -8px rgb(52 38 62 / .24), inset 0 1px 0 rgb(255 255 255 / .8);
+    --shadow-3:0 24px 48px -12px rgb(52 38 62 / .32);
+    --ease-settle:cubic-bezier(.2,.75,.25,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(1200px 700px at 78% -10%, #efe1ef 0%, transparent 60%),
+      radial-gradient(900px 600px at -10% 110%, #e2ece6 0%, transparent 55%),
+      var(--canvas);
+    font-family:var(--font-sans); color:var(--ink);
+    -webkit-font-smoothing:antialiased; overflow:hidden;
+  }
+
+  /* ===== Каркас колоды ===== */
+  .deck{position:fixed; inset:0}
+  .slide{
+    position:absolute; inset:0; display:none; flex-direction:column;
+    padding:clamp(28px,4.4vw,72px) clamp(28px,5vw,96px);
+  }
+  /* Въезд только сдвигом: текст всегда в полном контрасте, без «бледного» кадра. */
+  .slide.active{display:flex; animation:slide-in .42s var(--ease-settle)}
+  @keyframes slide-in{from{transform:translateY(14px)} to{transform:none}}
+  @media (prefers-reduced-motion: reduce){ .slide.active{animation:none} }
+
+  .kicker{display:inline-flex; align-items:center; gap:10px; font-size:clamp(12px,1.15vw,16px);
+    font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--primary)}
+  .kicker::before{content:""; width:26px; height:2px; background:var(--primary); border-radius:2px}
+  h1{font-size:clamp(40px,6.6vw,92px); line-height:.98; font-weight:900; letter-spacing:-.02em}
+  h2{font-size:clamp(30px,4.4vw,58px); line-height:1.02; font-weight:900; letter-spacing:-.02em}
+  .lead{font-size:clamp(17px,1.9vw,26px); line-height:1.4; color:var(--muted); max-width:56ch}
+  .grow{flex:1; min-height:0}
+  .accent{color:var(--primary)} .accent-t{color:var(--tertiary)} .accent-s{color:var(--secondary)} .accent-q{color:var(--quaternary)}
+
+  /* ===== Титул ===== */
+  .cover{justify-content:center; gap:clamp(10px,1.6vh,22px)}
+  .cover .brand{display:flex; align-items:center; gap:16px; margin-bottom:clamp(10px,2.2vh,34px)}
+  .brand-badge{width:clamp(52px,6vw,76px); height:clamp(52px,6vw,76px); border-radius:20px;
+    background:linear-gradient(150deg,var(--primary),var(--tertiary)); box-shadow:var(--shadow-2);
+    display:grid; place-items:center; color:#fff; font-weight:900; font-size:clamp(26px,3vw,40px)}
+  .brand-name{font-size:clamp(20px,2.4vw,30px); font-weight:900; letter-spacing:-.01em}
+  .brand-name span{color:var(--primary)}
+  .cover h1{margin-bottom:clamp(16px,2.4vh,30px)}
+  .cover h1 em{font-style:normal; color:var(--primary)}
+  .cover .lead{color:var(--muted)}
+  .stack{display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:clamp(20px,4vh,48px)}
+  .chip{font-size:clamp(11px,1vw,14px); font-weight:500; color:var(--muted);
+    background:var(--fill); border:1px solid var(--line); padding:6px 12px; border-radius:999px}
+  .chip.hot{color:var(--primary); background:var(--primary-soft); border-color:var(--primary-line)}
+
+  /* ===== Общие панели ===== */
+  .grid{display:grid; gap:clamp(14px,1.6vw,24px)}
+  .cols-3{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:repeat(2,1fr)}
+  .panel{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-16);
+    padding:clamp(18px,2vw,30px); box-shadow:var(--shadow-2)}
+  .panel.tint-p{background:var(--primary-soft); border-color:var(--primary-line)}
+  .panel.tint-s{background:var(--secondary-soft); border-color:var(--secondary-line)}
+  .panel.tint-t{background:var(--tertiary-soft); border-color:var(--tertiary-line)}
+  .panel.tint-q{background:var(--quaternary-soft); border-color:var(--quaternary-line)}
+  .panel h3{font-size:clamp(17px,1.7vw,23px); font-weight:800; margin-bottom:10px; letter-spacing:-.01em}
+  .panel p{font-size:clamp(14px,1.3vw,18px); line-height:1.45; color:var(--muted)}
+  .num{font-size:clamp(30px,3.6vw,52px); font-weight:900; letter-spacing:-.02em; line-height:1}
+  .num-label{font-size:clamp(12px,1.1vw,15px); color:var(--muted); margin-top:6px}
+
+  /* ===== Шаги / пайплайн ===== */
+  .steps{display:flex; flex-direction:column; gap:clamp(10px,1.2vh,16px)}
+  .step{display:flex; align-items:center; gap:clamp(14px,1.6vw,24px); background:var(--surface);
+    border:1px solid var(--line); border-radius:var(--radius-16); padding:clamp(14px,1.5vw,22px) clamp(18px,2vw,28px); box-shadow:var(--shadow-2)}
+  .step .idx{flex:0 0 auto; width:clamp(40px,3.6vw,56px); height:clamp(40px,3.6vw,56px); border-radius:14px;
+    display:grid; place-items:center; font-weight:900; font-size:clamp(18px,1.9vw,26px); color:#fff; background:var(--primary)}
+  .step:nth-child(2) .idx{background:var(--tertiary)}
+  .step:nth-child(3) .idx{background:var(--secondary)}
+  .step:nth-child(4) .idx{background:var(--quaternary)}
+  .step:nth-child(5) .idx{background:var(--deco-steel)}
+  .step .body h3{font-size:clamp(16px,1.7vw,23px); font-weight:800}
+  .step .body p{font-size:clamp(13px,1.25vw,17px); color:var(--muted); margin-top:2px}
+
+  /* ===== Стрелки пайплайна ===== */
+  .flow{display:flex; align-items:stretch; gap:clamp(8px,1vw,16px)}
+  .flow .node{flex:1; background:var(--surface); border:1px solid var(--line); border-radius:14px;
+    padding:clamp(14px,1.6vw,22px); box-shadow:var(--shadow-2)}
+  .flow .node .t{font-weight:800; font-size:clamp(14px,1.3vw,18px); margin-bottom:6px}
+  .flow .node .d{font-size:clamp(12px,1.12vw,15px); color:var(--muted); line-height:1.4}
+  .flow .arrow{align-self:center; color:var(--primary-line); font-size:22px; font-weight:900}
+
+  /* ===== Схема архитектуры ===== */
+  .arch{display:grid; gap:12px}
+  .arch .layer{border-radius:var(--radius-16); padding:clamp(16px,1.8vw,24px); border:1px solid var(--line);
+    display:flex; align-items:center; gap:18px}
+  .arch .layer .tag{font-weight:900; font-size:clamp(13px,1.2vw,16px); letter-spacing:.06em; text-transform:uppercase;
+    min-width:clamp(96px,11vw,150px); color:var(--primary)}
+  .arch .layer .desc{font-size:clamp(13px,1.3vw,18px); color:var(--ink); font-weight:500}
+  .arch .ui{background:var(--primary-soft); border-color:var(--primary-line)}
+  .arch .rust{background:var(--secondary-soft); border-color:var(--secondary-line)}
+  .arch .rust .tag{color:var(--secondary)}
+  .arch .db{background:var(--quaternary-soft); border-color:var(--quaternary-line)}
+  .arch .db .tag{color:var(--quaternary)}
+  .arch .llm{background:var(--tertiary-soft); border-color:var(--tertiary-line)}
+  .arch .llm .tag{color:var(--tertiary)}
+
+  /* ===== Команда ===== */
+  .team{display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(12px,1.4vw,20px); flex:1; min-height:0}
+  .member{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-16);
+    padding:clamp(16px,1.7vw,24px); box-shadow:var(--shadow-2); display:flex; flex-direction:column; gap:8px; position:relative; overflow:hidden}
+  .member::before{content:""; position:absolute; left:0; top:0; bottom:0; width:6px; background:var(--primary)}
+  .member.m1::before{background:var(--primary)} .member.m2::before{background:var(--tertiary)}
+  .member.m3::before{background:var(--secondary)} .member.m4::before{background:var(--quaternary)}
+  .member.m5::before{background:var(--tertiary)} .member.m6::before{background:var(--primary)}
+  .member .who{display:flex; align-items:center; gap:12px}
+  .avatar{width:clamp(34px,3vw,44px); height:clamp(34px,3vw,44px); border-radius:12px; display:grid; place-items:center;
+    font-weight:900; color:#fff; font-size:clamp(15px,1.5vw,19px); flex:0 0 auto}
+  .m1 .avatar{background:var(--primary)} .m2 .avatar{background:var(--tertiary)}
+  .m3 .avatar{background:var(--secondary)} .m4 .avatar{background:var(--quaternary)}
+  .m5 .avatar{background:var(--tertiary)} .m6 .avatar{background:var(--primary)}
+  .member .name{font-weight:800; font-size:clamp(14px,1.4vw,18px); line-height:1.1}
+  .member .role{font-size:clamp(10px,1vw,12px); color:var(--muted); text-transform:uppercase; letter-spacing:.1em; margin-top:4px}
+  .member .title{font-weight:900; font-size:clamp(15px,1.55vw,21px); line-height:1.1; letter-spacing:-.01em; margin-top:2px}
+  .m1 .title{color:var(--primary)} .m2 .title{color:var(--tertiary)}
+  .m3 .title{color:var(--secondary)} .m4 .title{color:var(--quaternary)}
+  .m5 .title{color:var(--tertiary)} .m6 .title{color:var(--primary)}
+  .member .what{font-size:clamp(12px,1.1vw,14px); color:var(--muted); line-height:1.35; margin-top:auto}
+  .member .tags{display:flex; flex-wrap:wrap; gap:6px; margin-top:10px}
+  .member .tags i{font-style:normal; font-size:clamp(10px,.95vw,12px); font-weight:600; color:var(--muted);
+    background:var(--fill); border:1px solid var(--line); border-radius:999px; padding:3px 9px}
+
+  /* ===== Футер / прогресс ===== */
+  .progress{position:fixed; left:0; top:0; height:3px; background:linear-gradient(90deg,var(--primary),var(--tertiary)); z-index:10; transition:width .4s var(--ease-settle)}
+  .hud{position:fixed; right:clamp(18px,2.4vw,34px); bottom:clamp(14px,2vh,26px); z-index:10;
+    display:flex; align-items:center; gap:14px; font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .hud .pill{background:var(--surface); border:1px solid var(--line); padding:6px 14px; border-radius:999px; box-shadow:var(--shadow-2)}
+  .hud .time{color:var(--primary); font-weight:700}
+  .hint{position:fixed; left:clamp(18px,2.4vw,34px); bottom:clamp(14px,2vh,26px); z-index:10; font-size:12px; color:var(--muted)}
+  kbd{font-family:var(--font-sans); background:var(--fill); border:1px solid var(--line); border-bottom-width:2px;
+    border-radius:6px; padding:1px 7px; font-size:11px; font-weight:700; color:var(--ink)}
+
+  .footline{display:flex; align-items:center; gap:14px; margin-top:auto; padding-top:clamp(14px,2vh,26px);
+    border-top:1px solid var(--line); font-size:clamp(13px,1.2vw,16px); color:var(--muted)}
+  .footline b{color:var(--ink)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--primary)}
+  .quote-block{font-size:clamp(22px,3vw,40px); font-weight:800; line-height:1.15; letter-spacing:-.01em; max-width:24ch}
+  .quote-block .accent{color:var(--primary)}
+
+  .big-stat{display:flex; align-items:baseline; gap:8px}
+  .thanks{justify-content:center}
+  .thanks .stack{margin-top:0; padding-top:clamp(20px,4vh,40px)}
+  .thanks .brand-badge{width:clamp(60px,7vw,90px);height:clamp(60px,7vw,90px);border-radius:24px}
+  .thanks .cta{display:flex; flex-wrap:wrap; gap:clamp(12px,1.4vw,20px); margin-top:clamp(18px,3vh,34px)}
+  .thanks .cta .box{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-16);
+    padding:clamp(14px,1.6vw,22px) clamp(18px,2vw,26px); box-shadow:var(--shadow-2); flex:1 1 0; min-width:180px}
+  .thanks .cta .box b{display:block; font-size:clamp(15px,1.5vw,20px); font-weight:800; margin-bottom:4px}
+  .thanks .cta .box span{font-size:clamp(12px,1.1vw,15px); color:var(--muted); line-height:1.35; display:block}
+
+  /* ===== Заметки докладчика ===== */
+  .notes{position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--raised);
+    border-top:2px solid var(--primary-line); padding:clamp(14px,1.6vw,22px) clamp(20px,4vw,60px) clamp(20px,3vh,34px);
+    box-shadow:0 -16px 32px -20px rgb(52 38 62 / .35)}
+  .notes[hidden]{display:none}
+  .notes-head{font-size:11px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:var(--primary); margin-bottom:8px}
+  .notes p#notes-text{font-size:clamp(13px,1.2vw,17px); line-height:1.5; color:var(--ink); max-width:110ch}
+  body.with-notes .hint, body.with-notes .hud{bottom:clamp(120px,17vh,180px)}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+
+<div class="deck" id="deck">
+
+  <!-- 1. ТИТУЛ -->
+  <section class="slide cover">
+    <div class="brand">
+      <div class="brand-badge">K</div>
+      <div class="brand-name">Kerno<span>.</span></div>
+    </div>
+    <h1>Учиться по <em>своим</em> учебникам —<br/>и не забывать через неделю</h1>
+    <p class="lead" style="margin-top:26px">Десктопная learning-платформа: PDF → готовый курс → уроки с цитатами из книги → контрольные → карточки на повторение. Всё локально.</p>
+    <div class="stack">
+      <span class="chip hot">Tauri v2</span><span class="chip hot">Rust</span>
+      <span class="chip">React 18</span><span class="chip">TypeScript</span>
+      <span class="chip">SQLite · FTS5</span><span class="chip">ts-fsrs</span>
+      <span class="chip">KaTeX · pdf.js</span><span class="chip">OpenAI-compatible</span>
+      <span class="chip">MIT · open-source</span>
+    </div>
+    <div class="footline" style="margin-top:clamp(20px,3vh,36px); border:0">
+      <span class="dot"></span><span>Команда <b>Ивтешечки</b> · ОмГТУ · 10 минут</span>
+    </div>
+  </section>
+
+  <!-- 2. ПРОБЛЕМА -->
+  <section class="slide">
+    <span class="kicker">Проблема</span>
+    <h2 style="margin-top:14px">Чат-бот отвечает.<br/>Но <span class="accent-t">не учит</span>.</h2>
+    <p class="lead" style="margin-top:18px">Знания из чата не держатся в голове: нет программы, нет опоры на книгу, нет повторения.</p>
+    <div class="grow" style="display:flex; align-items:center">
+      <div class="grid cols-3" style="width:100%">
+        <div class="panel tint-t"><h3>Говорит «из головы»</h3><p>Ответ звучит уверенно, но его не проверить — нет источника и ссылки на страницу.</p></div>
+        <div class="panel tint-q"><h3>Не по моему учебнику</h3><p>Свои материалы, лекции и книгу никак не загрузить — приходится верить обобщённой модели.</p></div>
+        <div class="panel tint-s"><h3>Забывается за неделю</h3><p>Прочитал один раз — и всё. Без интервального повторения материал не остаётся.</p></div>
+      </div>
+    </div>
+    <div class="footline"><b>~40 сек</b> · три боли, из которых рождается продукт</div>
+  </section>
+
+  <!-- 3. ИДЕЯ / ПУТЬ -->
+  <section class="slide">
+    <span class="kicker">Идея</span>
+    <h2 style="margin-top:14px">Один файл-учебник →<br/>целый <span class="accent">курс</span></h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:20px">
+      <div class="steps" style="width:100%">
+        <div class="step"><div class="idx">1</div><div class="body"><h3>Загрузил свою литературу</h3><p>PDF · Markdown · TXT — книга остаётся у вас, в локальной базе</p></div></div>
+        <div class="step"><div class="idx">2</div><div class="body"><h3>ИИ собрал план курса</h3><p>Модули → уроки, с уточнением цели, уровня и времени</p></div></div>
+        <div class="step"><div class="idx">3</div><div class="body"><h3>Урок по клику — с цитатами</h3><p>Теория, формулы LaTeX, код и ссылки «[файл, стр. N]»</p></div></div>
+        <div class="step"><div class="idx">4</div><div class="body"><h3>Контрольная по модулю</h3><p>Порог 70 %, ошибки разбираются, пересдача — новым вариантом</p></div></div>
+        <div class="step"><div class="idx">5</div><div class="body"><h3>Карточки на повторение</h3><p>Ошибки и ключевые тезисы → FSRS-карточки на нужную дату</p></div></div>
+      </div>
+    </div>
+    <div class="footline"><b>~60 сек</b> · весь путь пользователя на одном слайде</div>
+  </section>
+
+  <!-- 4. АРХИТЕКТУРА -->
+  <section class="slide">
+    <span class="kicker">Как устроено</span>
+    <h2 style="margin-top:14px">Тонкий Rust.<br/>Вся логика — на <span class="accent-s">TypeScript</span>.</h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:20px">
+      <div class="arch" style="width:100%">
+        <div class="layer ui"><span class="tag">UI</span><span class="desc">React 18 + TypeScript + Tailwind · KaTeX · Markdown · дерево-карта курса</span></div>
+        <div class="layer rust"><span class="tag">Rust · Tauri</span><span class="desc">всё системное: окно, файлы, SQLite (tauri-plugin-sql), HTTP без CORS, сессии OCR</span></div>
+        <div class="layer db"><span class="tag">SQLite</span><span class="desc">kerno.db рядом с пользователем: курсы, уроки, FTS5-индекс, карточки, прогресс</span></div>
+        <div class="layer llm"><span class="tag">LLM</span><span class="desc">любой OpenAI-совместимый провайдер — свой base URL, ключ и модели</span></div>
+      </div>
+    </div>
+    <div class="footline"><span class="dot"></span><b>Не Electron</b>: лёгкий бинарь. <b>Не векторная БД</b>: встроенный FTS5. <span style="margin-left:auto">~50 сек</span></div>
+  </section>
+
+  <!-- 5. RAG -->
+  <section class="slide">
+    <span class="kicker">Ядро · RAG без векторов</span>
+    <h2 style="margin-top:14px">Цитата со страницы<br/>вместо <span class="accent-t">галлюцинации</span></h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:18px">
+      <div class="flow" style="width:100%">
+        <div class="node"><div class="t">Нарезка</div><div class="d">PDF/MD/TXT → чанки ~1200 символов, перекрытие 200 → в SQLite FTS5</div></div>
+        <div class="arrow">→</div>
+        <div class="node"><div class="t">Query Expansion</div><div class="d">быстрая модель подбирает 5–8 терминов и синонимов (RU + EN)</div></div>
+        <div class="arrow">→</div>
+        <div class="node"><div class="t">Поиск BM25</div><div class="d">FTS5 находит топ релевантных фрагментов с файлом и страницей</div></div>
+        <div class="arrow">→</div>
+        <div class="node"><div class="t">Сборка урока</div><div class="d">фрагменты → промпт методиста → теория со ссылками [файл, стр. N]</div></div>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:22px">Без внешних эмбеддингов и тяжёлых локальных моделей — работает с любым ключом и офлайн по данным.</p>
+    <div class="footline"><b>~60 сек</b> · почему цитаты надёжнее «мнения» модели</div>
+  </section>
+
+  <!-- 6. ЛЕНИВАЯ ГЕНЕРАЦИЯ -->
+  <section class="slide">
+    <span class="kicker">Ленивая генерация</span>
+    <h2 style="margin-top:14px">Урок рождается по клику —<br/>и дальше живёт <span class="accent">офлайн</span></h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:18px">
+      <div class="grid cols-2" style="width:100%">
+        <div class="panel">
+          <h3>4 стадии подготовки</h3>
+          <p style="line-height:1.9">① проверяем кэш &nbsp;→&nbsp; ② ищем материалы в книге &nbsp;→&nbsp; ③ готовим объяснение и мини-тест &nbsp;→&nbsp; ④ сохраняем урок в SQLite</p>
+          <p style="margin-top:14px;color:var(--primary);font-weight:700">Повторное открытие — мгновенно, без обращения к ИИ</p>
+        </div>
+        <div class="panel tint-p">
+          <h3>Что возвращает «методист» (JSON)</h3>
+          <p>теория в Markdown · формулы LaTeX и код · мини-тест 3–5 вопросов · ключевые тезисы · <span class="accent">sourceIds</span> — только реально процитированные фрагменты</p>
+          <p style="margin-top:14px;color:var(--muted)">Невалидный ответ модели ловит Zod и делает один авто-ретрай.</p>
+        </div>
+      </div>
+    </div>
+    <div class="footline"><b>~50 сек</b> · генерация как кэшируемый контент, а не чат</div>
+  </section>
+
+  <!-- 7. КОНТРОЛЬНАЯ -->
+  <section class="slide">
+    <span class="kicker">Проверка знаний</span>
+    <h2 style="margin-top:14px">Ошибка — это не красный крестик,<br/>а <span class="accent-t">карточка на завтра</span></h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:18px">
+      <div class="grid cols-3" style="width:100%">
+        <div class="panel tint-s"><div class="num accent-s">70 %</div><div class="num-label">порог зачёта контрольной</div></div>
+        <div class="panel tint-q"><div class="num accent-q">5–25</div><div class="num-label">вопросов по всему модулю, без подсказок</div></div>
+        <div class="panel tint-t"><div class="num accent-t">↻</div><div class="num-label">пересдача — новый набор вопросов, история попыток хранится</div></div>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:22px">Каждый неверный ответ автоматически становится карточкой повторения — экзамен не заканчивается на оценке.</p>
+    <div class="footline"><b>~40 сек</b> · контрольная как источник карточек</div>
+  </section>
+
+  <!-- 8. FSRS -->
+  <section class="slide">
+    <span class="kicker">Долгая память</span>
+    <h2 style="margin-top:14px">Долгосрочная память<br/>по <span class="accent-t">расписанию</span></h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:18px">
+      <div class="grid cols-2" style="width:100%">
+        <div class="panel">
+          <h3>Алгоритм FSRS (ts-fsrs)</h3>
+          <p>После каждой оценки пересчитываются <b>stability</b>, <b>difficulty</b>, <b>due_at</b> и состояние карточки. Повтор приходит ровно тогда, когда его пора делать.</p>
+          <p style="margin-top:12px;color:var(--muted)">4 оценки: <b>Снова · Трудно · Хорошо · Легко</b>. Горячие клавиши: <kbd>Space</kbd> перевернуть, <kbd>1</kbd>–<kbd>4</kbd> оценка.</p>
+        </div>
+        <div class="panel tint-t">
+          <h3>Из чего берутся карточки</h3>
+          <p style="line-height:1.9">• ключевые тезисы урока<br/>• ошибки мини-тестов<br/>• ошибки контрольных<br/>• добавленные вручную</p>
+          <p style="margin-top:12px;color:var(--tertiary);font-weight:700">3D-переворот карточки · серия «Легко» · график повторений</p>
+        </div>
+      </div>
+    </div>
+    <div class="footline"><b>~60 сек</b> · почему через месяц всё ещё помнишь</div>
+  </section>
+
+  <!-- 9. ПРИВАТНОСТЬ + OCR -->
+  <section class="slide">
+    <span class="kicker">Приватность и сканы</span>
+    <h2 style="margin-top:14px">Ключ и база — у вас.<br/>Скан уходит только с <span class="accent-s">согласия</span>.</h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:18px">
+      <div class="grid cols-2" style="width:100%">
+        <div class="panel tint-s">
+          <h3>Local-first по умолчанию</h3>
+          <p>Курсы, прогресс и карточки — в локальном kerno.db. Наружу уходит только запрос к провайдеру, которого выбрал пользователь.</p>
+        </div>
+        <div class="panel tint-q">
+          <h3>OCR сканов — под контролем</h3>
+          <p>PDF без текстового слоя распознаётся vision-моделью постранично. Перед отправкой показываем <b>URL провайдера</b> и число страниц — только по явному согласию.</p>
+          <p style="margin-top:12px;color:var(--quaternary);font-weight:700">Сессия живёт в Rust, TTL 30 мин · лимит изображения 8 МБ</p>
+        </div>
+      </div>
+    </div>
+    <div class="footline"><b>~40 сек</b> · честно про то, что и куда отправляется</div>
+  </section>
+
+  <!-- 10. ЧТО УЖЕ РАБОТАЕТ -->
+  <section class="slide">
+    <span class="kicker">Не макет</span>
+    <h2 style="margin-top:14px">Это <span class="accent">уже собрано</span> и работает</h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:18px">
+      <div class="grid cols-3" style="width:100%;grid-template-columns:repeat(4,1fr)">
+        <div class="panel"><div class="big-stat"><span class="num accent">64</span></div><div class="num-label">коммита · 5 авторов</div></div>
+        <div class="panel"><div class="big-stat"><span class="num accent-s">24</span></div><div class="num-label">автотеста — все зелёные</div></div>
+        <div class="panel"><div class="big-stat"><span class="num accent-t">2</span></div><div class="num-label">сборки: Linux AppImage + Windows .exe</div></div>
+        <div class="panel"><div class="big-stat"><span class="num accent-q">~10k</span></div><div class="num-label">строк кода · 6 миграций SQLite</div></div>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:22px">Сборки идут автоматом через GitHub Actions; <code style="background:var(--fill);padding:2px 8px;border-radius:6px">npm test</code> и <code style="background:var(--fill);padding:2px 8px;border-radius:6px">npm run build</code> — зелёные перед выступлением.</p>
+    <div class="footline"><b>~40 сек</b> · доказательства, а не обещания</div>
+  </section>
+
+  <!-- 11. ДЕМО -->
+  <section class="slide">
+    <span class="kicker">Живое демо</span>
+    <h2 style="margin-top:14px">Полный сценарий за 3 минуты</h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:16px">
+      <div class="grid cols-2" style="width:100%">
+        <div class="steps">
+          <div class="step"><div class="idx">1</div><div class="body"><h3>База знаний</h3><p>загружаем fixtures/proizvodnye.pdf → чанки</p></div></div>
+          <div class="step"><div class="idx">2</div><div class="body"><h3>Новый курс</h3><p>«Производные» + цель + PDF, ИИ задаёт вопрос</p></div></div>
+          <div class="step"><div class="idx">3</div><div class="body"><h3>Карта курса</h3><p>дерево глав, уроки ветками, контрольная внизу</p></div></div>
+        </div>
+        <div class="steps">
+          <div class="step"><div class="idx">4</div><div class="body"><h3>Первый урок</h3><p>LaTeX, код и цитата [proizvodnye.pdf, стр. 2]</p></div></div>
+          <div class="step"><div class="idx">5</div><div class="body"><h3>Мини-тест</h3><p>неверный ответ → появляется карточка</p></div></div>
+          <div class="step"><div class="idx">6</div><div class="body"><h3>Повторение</h3><p>переворот пробелом, «Легко», интервал и серия</p></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="footline"><span class="dot"></span>Страховка: урок закэширован заранее, демо не зависит от сети · <b>~90 сек</b></div>
+  </section>
+
+  <!-- 12. КОМАНДА -->
+  <section class="slide">
+    <span class="kicker">Команда «Ивтешечки»</span>
+    <h2 style="margin-top:10px;font-size:clamp(26px,3.4vw,44px)">Шесть человек, один живой продукт</h2>
+    <div class="team" style="margin-top:clamp(14px,2.2vh,24px)">
+      <div class="member m1">
+        <div class="who"><div class="avatar">КС</div><div><div class="name">Севостьянов Кирилл</div><div class="role">Frontend</div></div></div>
+        <div class="title">Зодчий экранов</div>
+        <div class="what">Интерфейсы и состояние приложения на React + TS</div>
+      </div>
+      <div class="member m2">
+        <div class="who"><div class="avatar">ДТ</div><div><div class="name">Татарчук Даниил</div><div class="role">AI Orchestration</div></div></div>
+        <div class="title">Повелитель ИИ-агентов</div>
+        <div class="what">Промпты, JSON-контракты и Zod-валидация для Диагноста, Архитектора, Методиста и Экзаменатора</div>
+      </div>
+      <div class="member m3">
+        <div class="who"><div class="avatar">КР</div><div><div class="name">Ровенский Константин</div><div class="role">Frontend</div></div></div>
+        <div class="title">Мастер пикселя и движения</div>
+        <div class="what">Вёрстка, 3D-карточки, анимации и дизайн-система Kerno</div>
+      </div>
+      <div class="member m4">
+        <div class="who"><div class="avatar">АБ</div><div><div class="name">Белов Алексей</div><div class="role">Search &amp; OCR</div></div></div>
+        <div class="title">Хранитель знаний и Всевидящее Око</div>
+        <div class="what">SQLite FTS5, RAG-поиск и распознавание сканов через vision-модель</div>
+      </div>
+      <div class="member m5">
+        <div class="who"><div class="avatar">ВП</div><div><div class="name">Прусов Владислав</div><div class="role">FSRS · Memory</div></div></div>
+        <div class="title">Владыка времени и памяти</div>
+        <div class="what">Движок интервального повторения, расписание карточек, серии и статистика</div>
+      </div>
+      <div class="member m6">
+        <div class="who"><div class="avatar">ДМ</div><div><div class="name">Мискевич Даниил</div><div class="role">Team Lead</div></div></div>
+        <div class="title">Верховный интегратор</div>
+        <div class="what">Архитектура Tauri, SQLite-миграции, сборки Linux/Windows и склейка всех треков в один продукт</div>
+      </div>
+    </div>
+    <div class="footline"><b>~50 сек</b> · кто за что отвечает</div>
+  </section>
+
+  <!-- 13. ДАЛЬШЕ -->
+  <section class="slide">
+    <span class="kicker">Куда ведём</span>
+    <h2 style="margin-top:14px">Что дальше — <span class="accent">open-source</span></h2>
+    <div class="grow" style="display:flex; align-items:center; margin-top:18px">
+      <div class="grid cols-2" style="width:100%">
+        <div class="panel tint-p"><h3>Подключить адаптивную диагностику</h3><p>10–15 вопросов в UI → пропуск освоенных тем прямо на карте курса</p></div>
+        <div class="panel tint-s"><h3>Стриминг уроков (SSE)</h3><p>текст появляется по мере генерации — вместо постадийного индикатора</p></div>
+        <div class="panel tint-q"><h3>Больше форматов</h3><p>.docx и .epub, а также пакетная работа с несколькими книгами</p></div>
+        <div class="panel tint-t"><h3>Сообщество и вклад</h3><p>MIT, понятный стек на одном языке — легко подключиться и развивать</p></div>
+      </div>
+    </div>
+    <div class="footline"><b>~40 сек</b> · честный роадмап вместо обещаний</div>
+  </section>
+
+  <!-- 14. ФИНАЛ -->
+  <section class="slide cover thanks">
+    <div class="brand">
+      <div class="brand-badge">K</div>
+      <div class="brand-name">Kerno<span>.</span></div>
+    </div>
+    <h1 style="font-size:clamp(36px,5.6vw,78px)">Свой учебник.<br/>Свой <span style="color:var(--primary)">курс</span>.<br/>Своя память.</h1>
+    <p class="lead" style="margin-top:24px">Попробуйте сборку под Linux или Windows · дайте фидбек · присоединяйтесь к open-source.</p>
+    <div class="cta">
+      <div class="box"><b>Скачать и попробовать</b><span>AppImage для Linux и установщик .exe для Windows — в релизах репозитория</span></div>
+      <div class="box"><b>Свой ключ и свой учебник</b><span>Любой OpenAI-совместимый провайдер, база остаётся локально</span></div>
+      <div class="box"><b>Присоединиться</b><span>MIT · TypeScript на всё приложение — вкатиться можно за вечер</span></div>
+    </div>
+    <div class="stack">
+      <span class="chip hot">github.com · Kerno</span>
+      <span class="chip">Команда Ивтешечки</span>
+      <span class="chip">ОмГТУ</span>
+      <span class="chip">Спасибо!</span>
+    </div>
+  </section>
+
+</div>
+
+<div class="hint"><kbd>←</kbd> <kbd>→</kbd> · <kbd>Space</kbd> · <kbd>F</kbd> полный экран · <kbd>N</kbd> заметки</div>
+<div class="hud">
+  <span class="pill"><span id="counter">1 / 14</span></span>
+  <span class="pill"><span id="clock" class="time">10:00</span></span>
+</div>
+
+<aside id="notes" class="notes" hidden>
+  <p class="notes-head">Заметки докладчика · слайд <span id="notes-num">1</span></p>
+  <p id="notes-text"></p>
+</aside>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const progress = document.getElementById('progress');
+  const counter = document.getElementById('counter');
+  let i = 0;
+  function show(n){
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    progress.style.width = ((i + 1) / slides.length * 100) + '%';
+    counter.textContent = (i + 1) + ' / ' + slides.length;
+    if (location.hash !== '#' + (i + 1)) history.replaceState(null, '', '#' + (i + 1));
+  }
+  function full(){
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    else if (['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    else if (e.key === 'Home') show(0);
+    else if (e.key === 'End') show(slides.length - 1);
+    else if (e.key.toLowerCase() === 'f') full();
+  });
+  // Клик: правая половина — вперёд, левая — назад
+  document.addEventListener('click', (e) => { show(e.clientX > innerWidth / 2 ? i + 1 : i - 1); });
+
+  // Переход по ссылке #N и кнопками «назад/вперёд» браузера.
+  addEventListener('hashchange', () => {
+    const n = parseInt(location.hash.slice(1), 10);
+    if (Number.isFinite(n) && n - 1 !== i) show(n - 1);
+  });
+
+  /* ===== Таймер на 10 минут: стартует с первым действием ===== */
+  const clock = document.getElementById('clock');
+  const TOTAL = 10 * 60;
+  let left = TOTAL, ticking = false;
+  function paintClock(){
+    const m = Math.floor(left / 60), s = left % 60;
+    clock.textContent = m + ':' + String(s).padStart(2, '0');
+    clock.classList.toggle('warn', left <= 120 && left > 30);
+    clock.classList.toggle('late', left <= 30);
+  }
+  function tick(){
+    if (!ticking) return;
+    left = Math.max(0, left - 1);
+    paintClock();
+    if (left === 0) ticking = false;
+  }
+  function startClock(){ if (!ticking && left > 0) { ticking = true; setInterval(tick, 1000); } }
+  paintClock();
+  ['keydown','click'].forEach(ev => addEventListener(ev, startClock, { once: true }));
+
+  /* ===== Заметки докладчика (N) ===== */
+  const notes = [
+    'Привет. Мы — команда «Ивтешечки». Показываем Kerno: приложение, в котором ваш учебник превращается в курс. Десять минут: проблема, как работает, живое демо, команда.',
+    'Знакомо? Спросили у чата — ответ уверенный, а проверить нечем. Свою книгу не загрузить. И через неделю пусто. Это три разные проблемы: источник, программа и повторение. Их и закрываем.',
+    'Весь путь на одном слайде. Обратите внимание: книга остаётся локально, а урок рождается по клику — не надо ждать, пока ИИ сгенерирует курс целиком.',
+    'Главное архитектурное решение: Rust — тонкая прослойка, вся логика на TypeScript. Поэтому шесть человек писали на одном языке и не ждали сборку Rust.',
+    'Сердце продукта. Мы не используем векторную БД и не гоняем эмбеддинги. Вместо этого FTS5 прямо в SQLite плюс расширение запроса через быструю модель. Результат — ссылка на страницу книги. Это и есть ответ на галлюцинации.',
+    'Урок — кэшируемый контент, а не чат. Открыли второй раз — мгновенно, без сети. Zod ловит битый JSON и делает один авто-ретрай.',
+    'Ключевая мысль: экзамен не заканчивается оценкой. Каждая ошибка становится карточкой на нужную дату.',
+    'FSRS — это алгоритм расписания. Мы считаем stability и difficulty, поэтому повтор приходит ровно тогда, когда пора. Оценки 1–4, серия «Легко», график.',
+    'Приватность. Ключ и база у пользователя. Скан отправляется только с явного согласия: показываем URL провайдера и число страниц.',
+    'Это не макет. Шестьдесят четыре коммита, двадцать четыре зелёных теста, две сборки — Linux AppImage и Windows exe.',
+    'Демо. Проходим сценарий целиком — от загрузки PDF до карточки в повторении.',
+    'Теперь команда — те, кто это собрал.',
+    'Честно про границы: диагностика ещё не в UI, стриминга нет, форматов кроме pdf/md/txt нет.',
+    'Спасибо. Приложение MIT, сборки публичные — забирайте и пробуйте.'
+  ];
+  const notesBox = document.getElementById('notes');
+  const notesText = document.getElementById('notes-text');
+  let notesOn = false;
+  function paintNotes(){
+    notesBox.hidden = !notesOn;
+    notesText.textContent = notes[i] ?? '';
+    document.body.classList.toggle('with-notes', notesOn);
+  }
+  addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'n') { notesOn = !notesOn; paintNotes(); }
+  });
+
+  // Старт по хэшу
+  const start = parseInt(location.hash.slice(1), 10);
+  show(Number.isFinite(start) ? start - 1 : 0);
+  paintNotes();
+  // Заметки обновляются вместе со слайдом.
+  const baseShow = show;
+  show = function(n){ baseShow(n); paintNotes(); };
+</script>
+</body>
+</html>

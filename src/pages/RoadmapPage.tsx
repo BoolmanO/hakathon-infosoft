@@ -4,6 +4,7 @@ import List from "lucide-react/icons/list";
 import Network from "lucide-react/icons/network";
 import { useState, type ReactElement } from "react";
 import { SkillTree, roadmapToChapters } from "@/components/SkillTree";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { CourseInfo, LearningAction, RoadmapModule } from "@/providers/types";
@@ -42,13 +43,18 @@ export function RoadmapPage({ course, modules, action }: {
       </section>
       {modules.length === 0 ? <p className="text-sm text-muted">В этом курсе пока нет тем уроков.</p> : (
         <>
-          <div className="study-view-toggle" role="group" aria-label="Вид карты курса">
-            <Button type="button" variant={view === "list" ? "default" : "outline"} aria-pressed={view === "list"} onClick={() => setView("list")}>
-              <List aria-hidden="true" />Список
-            </Button>
-            <Button type="button" variant={view === "graph" ? "default" : "outline"} aria-pressed={view === "graph"} onClick={() => setView("graph")}>
-              <Network aria-hidden="true" />Схема
-            </Button>
+          <div className="study-view-toggle">
+            <GlassTabs
+              className="glass-tabs"
+              highlightClassName="bg-raised shadow-sm"
+              aria-label="Вид карты курса"
+              options={[
+                { value: "list", label: "Список", icon: <List aria-hidden="true" /> },
+                { value: "graph", label: "Схема", icon: <Network aria-hidden="true" /> },
+              ]}
+              value={view}
+              onValueChange={setView}
+            />
           </div>
           <SkillTree chapters={chapters} mode={view === "list" ? "list" : "auto"} currentHref={action?.href} />
         </>

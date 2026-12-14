@@ -29,7 +29,7 @@ export function LearningPage({
 
   return (
     <div className="study-dashboard">
-      <section className="study-hero motion-enter-surface" aria-labelledby="next-lesson">
+      <section className="panel study-hero motion-enter-surface" aria-labelledby="next-lesson">
         <svg className="study-hero-art" viewBox="0 0 300 210" fill="none" aria-hidden="true">
           <g stroke="currentColor" vectorEffect="non-scaling-stroke">
             <g className="study-art-grid">

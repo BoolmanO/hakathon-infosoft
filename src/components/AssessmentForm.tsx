@@ -48,7 +48,7 @@ export function AssessmentForm({ assessment, previous, reviewHref = "#/review", 
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
-  const attemptId = useRef<string>();
+  const attemptId = useRef<string | undefined>(undefined);
   const [answers, setAnswers] = useState(() => readDraft(draftKey, assessment.questions));
   const [result, setResult] = useState(() => Object.keys(answers).length ? undefined : previous);
   const [pending, setPending] = useState(false);

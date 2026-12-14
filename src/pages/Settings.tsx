@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Eye from "lucide-react/icons/eye";
+import EyeOff from "lucide-react/icons/eye-off";
+import Cpu from "lucide-react/icons/cpu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pingProvider } from "@/lib/llm";
@@ -120,8 +123,8 @@ export function Settings({ courseSetup = false }: { courseSetup?: boolean }) {
   }
 
   return (
-    <section className="panel max-w-xl" aria-labelledby="llm-settings-heading">
-      <h2 id="llm-settings-heading" className="text-lg font-semibold">Провайдер ИИ</h2>
+    <section className="panel settings-panel" aria-labelledby="llm-settings-heading">
+      <h2 id="llm-settings-heading" className="flex items-center gap-2 text-xl font-semibold tracking-tight"><Cpu aria-hidden="true" className="size-5 text-primary" />Провайдер ИИ</h2>
       <p className="mt-(--space-6) text-sm text-muted">
         {courseSetup
           ? "Чтобы создать курс, укажи адрес API и модель. После сохранения вернись к курсам."
@@ -188,12 +191,12 @@ export function Settings({ courseSetup = false }: { courseSetup?: boolean }) {
               <Button
                 type="button"
                 variant="outline"
-                className="shrink-0"
+                className="size-10 shrink-0 p-0"
                 aria-label={tokenVisible ? "Скрыть токен" : "Показать токен"}
                 aria-pressed={tokenVisible}
                 onClick={tokenVisible ? hideToken : revealToken}
               >
-                {tokenVisible ? "Скрыть" : "Показать"}
+                {tokenVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
               </Button>
             </div>
             <p id="llm-token-hint" className="text-xs text-muted">

@@ -3,7 +3,8 @@ import Pencil from "lucide-react/icons/pencil";
 import Plus from "lucide-react/icons/plus";
 import Trash2 from "lucide-react/icons/trash-2";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import Search from "lucide-react/icons/search";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { Markdown } from "@/components/Markdown";
 import { useLearning } from "@/providers/learning";
 import { EASY_STREAK_TO_LEVEL_UP, clampLevel, clampStreak } from "@/providers/mock/scheduler";
@@ -88,7 +89,7 @@ function CardForm({
       <label className="grid gap-1 text-xs text-muted">
         Вопрос
         <textarea
-          className="min-h-16 w-full min-w-0 resize-y rounded-md border border-control-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted focus-visible:border-primary focus-visible:outline-none"
+          className="min-h-16 w-full min-w-0 resize-y control text-ink placeholder:text-muted"
           value={frontMd}
           onChange={(event) => setFront(event.target.value)}
           placeholder="Что нужно вспомнить?"
@@ -98,7 +99,7 @@ function CardForm({
       <label className="grid gap-1 text-xs text-muted">
         Ответ
         <textarea
-          className="min-h-20 w-full min-w-0 resize-y rounded-md border border-control-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted focus-visible:border-primary focus-visible:outline-none"
+          className="min-h-20 w-full min-w-0 resize-y control text-ink placeholder:text-muted"
           value={backMd}
           onChange={(event) => setBack(event.target.value)}
           placeholder="Правильный ответ"
@@ -206,7 +207,7 @@ export function AllReviews({ now, mistakeLesson }: { now: Date; mistakeLesson?: 
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Фильтр карточек">
+        <div className="review-filters flex flex-wrap gap-2" role="group" aria-label="Фильтр карточек">
           {filters.filter(({ id }) => !mistakeLesson || id === "all" || id === "due").map(({ id, label }) => (
             <button
               key={id}
@@ -219,10 +220,14 @@ export function AllReviews({ now, mistakeLesson }: { now: Date; mistakeLesson?: 
             </button>
           ))}
         </div>
-        <Input
-          className="max-w-xs"
+        <GlassInput
+          className="glass-input w-full max-w-xs border border-line bg-raised text-ink"
+          optics={{ shadow: 0 }}
+          material="tinted"
+          start={<Search aria-hidden="true" />}
+          clearLabel="Очистить поиск"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onValueChange={setQuery}
           placeholder="Поиск по вопросу и ответу"
           aria-label="Поиск по карточкам"
         />
@@ -279,13 +284,12 @@ export function AllReviews({ now, mistakeLesson }: { now: Date; mistakeLesson?: 
                 />
                 <div
                   onClick={() => toggleFlip(card.id)}
-                  className={`relative grid cursor-pointer rounded-xl select-none transform-3d motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out ${
-                    isFlipped ? "rotate-y-180" : ""
-                  }`}
+                  className="card-flip relative cursor-pointer rounded-xl select-none"
+                  data-revealed={isFlipped}
                 >
                   {/* Лицевая сторона — Вопрос */}
                   <div
-                    className="panel col-start-1 row-start-1 flex flex-col justify-between p-4 backface-hidden hover:border-primary/45 group-has-[.review-flip:focus-visible]:border-primary"
+                    className="panel col-start-1 row-start-1 flex flex-col justify-between p-4 hover:border-primary/45 group-has-[.review-flip:focus-visible]:border-primary"
                     aria-hidden={isFlipped}
                   >
                     <div>
@@ -333,7 +337,7 @@ export function AllReviews({ now, mistakeLesson }: { now: Date; mistakeLesson?: 
                   {/* Оборотная сторона — Ответ и кнопки справа друг под другом */}
                   <div
                     id={`review-answer-${card.id}`}
-                    className="panel col-start-1 row-start-1 flex flex-col justify-between border-tertiary-line bg-tertiary-soft p-4 rotate-y-180 backface-hidden group-has-[.review-flip:focus-visible]:border-primary"
+                    className="panel col-start-1 row-start-1 flex flex-col justify-between border-tertiary-line bg-tertiary-soft p-4 group-has-[.review-flip:focus-visible]:border-primary"
                     aria-hidden={!isFlipped}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-(--space-12)">

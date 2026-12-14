@@ -43,7 +43,7 @@ function CitationExcerpt({ courseId, citation }: { courseId: string; citation: L
 export function LessonSources({ courseId, citations, headingRef }: {
   courseId: string;
   citations: readonly LessonCitation[];
-  headingRef: RefObject<HTMLHeadingElement>;
+  headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   return (
     <section className="lesson-sources space-y-(--space-6) text-sm" aria-labelledby="lesson-sources">

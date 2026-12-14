@@ -2,6 +2,7 @@ import ArrowLeft from "lucide-react/icons/arrow-left";
 import BookOpen from "lucide-react/icons/book-open";
 import Repeat from "lucide-react/icons/repeat";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { LessonPage } from "@/pages/LessonPage";
@@ -66,23 +67,24 @@ function DemoReader({ learning, review, mistakesOnly, temporary }: { learning: L
   return (
     <div className="demo-workspace">
       <header className="demo-header">
-        <a href="#/courses" className="study-inline-link text-primary"><ArrowLeft aria-hidden="true" />К своим курсам</a>
+        <Button asChild variant="clear" className="demo-back">
+          <a href="#/courses" aria-label="К своим курсам"><ArrowLeft aria-hidden="true" /><span>К курсам</span></a>
+        </Button>
+        <GlassTabs
+          aria-label="Разделы демоурока"
+          className="glass-tabs demo-tabs"
+          highlightClassName="bg-raised shadow-sm"
+          value={review ? "review" : "lesson"}
+          onValueChange={(value) => { window.location.hash = value === "review" ? "#/demo/review" : "#/demo"; }}
+          options={[
+            { value: "lesson", label: "Урок", icon: <BookOpen aria-hidden="true" /> },
+            { value: "review", label: allDue.length ? `Карточки · ${allDue.length}` : "Карточки", icon: <Repeat aria-hidden="true" /> },
+          ]}
+        />
         <ThemeToggle compact />
       </header>
-      <main className="space-y-(--space-12)">
-        <section className="panel demo-banner motion-enter-surface" aria-label="О демоуроке">
-          <div className="space-y-(--space-3)">
-            <p className="study-eyebrow"><BookOpen aria-hidden="true" />Демо · без ключа и сети</p>
-            <p className="text-sm text-muted">Готовый урок, мини-тест и карточки. Прогресс демо не смешивается с твоими курсами.</p>
-          </div>
-          <nav className="study-actions demo-tabs" aria-label="Разделы демоурока">
-            <Button asChild variant={review ? "outline" : "default"}><a href="#/demo" aria-current={review ? undefined : "page"}>Урок</a></Button>
-            <Button asChild variant={review ? "default" : "outline"}>
-              <a href="#/demo/review" aria-current={review ? "page" : undefined}><Repeat aria-hidden="true" />Карточки{allDue.length > 0 && ` · ${allDue.length}`}</a>
-            </Button>
-          </nav>
-        </section>
-
+      <main className="space-y-4">
+        <p className="demo-note">Демоурок работает без сети. Прогресс сохраняется отдельно от твоих курсов.</p>
         {temporary && (
           <p role="status" className="panel border-tertiary-line bg-tertiary-soft text-sm">
             Хранилище недоступно. Демо работает, но этот прогресс пропадёт после закрытия приложения.
@@ -93,7 +95,6 @@ function DemoReader({ learning, review, mistakesOnly, temporary }: { learning: L
             <h1 id="demo-review-title" ref={reviewTitle} tabIndex={-1} className="page-title">{mistakesOnly ? "Ошибки демоурока" : "Карточки демоурока"}</h1>
             {mistakes.length > 0 && <p className="text-sm text-muted">Карточек из твоих ошибок: {mistakes.length}.</p>}
             <FlashcardReviewPage key={String(mistakesOnly)} queue={queue} lesson={lesson} mistakesOnly={mistakesOnly} demo />
-            <Button asChild variant="outline"><a href="#/courses">К своим курсам</a></Button>
           </section>
         ) : <LessonPage lesson={lesson} focusOnLoad demo />}
       </main>
