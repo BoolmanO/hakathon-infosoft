@@ -208,7 +208,13 @@ mod tests {
             let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
             // The first migration expects to create this table itself.
             sqlx::query("CREATE TABLE settings (legacy_value TEXT)")
-                .execute(&mut connection).await.unwrap();
+                .execute(&mut connection)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO settings (legacy_value) VALUES ('preserve me')")
+                .execute(&mut connection)
+                .await
+                .unwrap();
             connection.close().await.unwrap();
 
             assert!(open_database(&path).await.is_err());
@@ -219,9 +225,18 @@ mod tests {
                 .execute(&mut connection).await.unwrap();
             connection.close().await.unwrap();
             let pool = open_database(&path).await.unwrap();
-            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM courses")
-                .fetch_one(&pool).await.unwrap();
-            assert_eq!(count, 0);
+            let versions: Vec<i64> = sqlx::query_scalar(
+                "SELECT version FROM _sqlx_migrations WHERE success ORDER BY version",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(versions, vec![1, 2, 3, 4, 5, 6]);
+            let legacy_value: String = sqlx::query_scalar("SELECT legacy_value FROM settings_backup")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(legacy_value, "preserve me");
             pool.close().await;
             std::fs::remove_dir_all(&dir).unwrap();
         });
