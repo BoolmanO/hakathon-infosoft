@@ -8,48 +8,8 @@ mod ocr;
 mod rag;
 
 use tauri::{DragDropEvent, Manager, WindowEvent};
-use tauri_plugin_sql::{Migration, MigrationKind};
 
 fn main() {
-    let migrations = vec![
-        Migration {
-            version: 1,
-            description: "initial local storage",
-            sql: include_str!("../migrations/0001_initial.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 2,
-            description: "persist learning progress and FSRS reviews",
-            sql: include_str!("../migrations/0002_learning_progress.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 3,
-            description: "cache generated lesson material",
-            sql: include_str!("../migrations/0003_lesson_material.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 4,
-            description: "share library books across courses",
-            sql: include_str!("../migrations/0004_shared_library.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 5,
-            description: "persist card review ladder",
-            sql: include_str!("../migrations/0005_card_ladder.sql"),
-            kind: MigrationKind::Up,
-        },
-        Migration {
-            version: 6,
-            description: "store generated course plans in SQLite",
-            sql: migrations::COURSE_PLAN_SQL,
-            kind: MigrationKind::Up,
-        },
-    ];
-
     tauri::Builder::default()
         .plugin(
             tauri::plugin::Builder::<_, ()>::new("local-file-navigation")
@@ -68,25 +28,9 @@ fn main() {
         })
         .manage(ocr::OcrSessions::default())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(
-            tauri::plugin::Builder::<_, ()>::new("migration-compatibility")
-                .setup(|app, _| {
-                    let path = app.path().app_config_dir()?.join("kerno.db");
-                    if path.try_exists()? {
-                        tauri::async_runtime::block_on(migrations::normalize_course_plan_version(
-                            &path,
-                        ))?;
-                    }
-                    Ok(())
-                })
-                .build(),
-        )
-        .plugin(
-            tauri_plugin_sql::Builder::default()
-                .add_migrations("sqlite:kerno.db", migrations)
-                .build(),
-        )
+        .plugin(tauri_plugin_sql::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
+            migrations::initialize_storage,
             dropped_documents::read_dropped_document,
             learning::load_learning,
             learning::save_learning,

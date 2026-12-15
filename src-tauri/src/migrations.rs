@@ -1,24 +1,116 @@
-use sqlx::migrate::{Migration, MigrationType};
-use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{Connection, SqliteConnection};
+use sqlx::error::BoxDynError;
+use sqlx::migrate::{Migration, MigrationSource, MigrationType, Migrator};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::{SqliteConnection, SqlitePool};
+use std::future::Future;
 use std::path::Path;
+use std::pin::Pin;
+use std::time::Duration;
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_sql::{DbInstances, DbPool};
 
-pub const COURSE_PLAN_SQL: &str = include_str!("../migrations/0006_course_plan.sql");
+const DATABASE: &str = "sqlite:kerno.db";
+const DATABASE_FILE: &str = "kerno.db";
+const COURSE_PLAN_SQL: &str = include_str!("../migrations/0006_course_plan.sql");
 
-fn course_plan(version: i64) -> Migration {
+fn migration(version: i64, description: &'static str, sql: &'static str) -> Migration {
     Migration::new(
         version,
-        "store generated course plans in SQLite".into(),
+        description.into(),
         MigrationType::ReversibleUp,
-        COURSE_PLAN_SQL.into(),
+        sql.into(),
         false,
     )
 }
 
-pub async fn normalize_course_plan_version(path: &Path) -> Result<(), sqlx::Error> {
-    let mut connection =
-        SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(path)).await?;
-    reconcile_history(&mut connection).await
+fn course_plan(version: i64) -> Migration {
+    migration(version, "store generated course plans in SQLite", COURSE_PLAN_SQL)
+}
+
+#[derive(Debug)]
+struct EmbeddedMigrations;
+
+impl MigrationSource<'static> for EmbeddedMigrations {
+    fn resolve(self) -> Pin<Box<dyn Future<Output = Result<Vec<Migration>, BoxDynError>> + Send>> {
+        Box::pin(async {
+            Ok(vec![
+                migration(
+                    1,
+                    "initial local storage",
+                    include_str!("../migrations/0001_initial.sql"),
+                ),
+                migration(
+                    2,
+                    "persist learning progress and FSRS reviews",
+                    include_str!("../migrations/0002_learning_progress.sql"),
+                ),
+                migration(
+                    3,
+                    "cache generated lesson material",
+                    include_str!("../migrations/0003_lesson_material.sql"),
+                ),
+                migration(
+                    4,
+                    "share library books across courses",
+                    include_str!("../migrations/0004_shared_library.sql"),
+                ),
+                migration(
+                    5,
+                    "persist card review ladder",
+                    include_str!("../migrations/0005_card_ladder.sql"),
+                ),
+                course_plan(6),
+            ])
+        })
+    }
+}
+
+async fn open_database(path: &Path) -> Result<SqlitePool, BoxDynError> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true);
+    let pool = SqlitePoolOptions::new()
+        .acquire_timeout(Duration::from_secs(8))
+        .connect_with(options)
+        .await?;
+    let result: Result<(), BoxDynError> = async {
+        let mut connection = pool.acquire().await?;
+        reconcile_history(&mut connection).await?;
+        let migrator = Migrator::new(EmbeddedMigrations).await?;
+        migrator.run_direct(&mut *connection).await?;
+        Ok(())
+    }
+    .await;
+    if let Err(error) = result {
+        pool.close().await;
+        return Err(error);
+    }
+    Ok(pool)
+}
+
+#[tauri::command]
+pub async fn initialize_storage(
+    app: AppHandle,
+    databases: State<'_, DbInstances>,
+) -> Result<(), String> {
+    // Don't preload the SQL plugin: an unreadable DB must not stop the window
+    // opening. Publish the pool only after all migrations succeed. Failed
+    // attempts leave no cached pool or consumed migration list, so Retry works.
+    let mut instances = databases.0.write().await;
+    if instances.contains_key(DATABASE) {
+        return Ok(());
+    }
+
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&config_dir).map_err(|error| error.to_string())?;
+    let pool = open_database(&config_dir.join(DATABASE_FILE))
+        .await
+        .map_err(|error| error.to_string())?;
+    instances.insert(DATABASE.to_string(), DbPool::Sqlite(pool));
+    Ok(())
 }
 
 async fn reconcile_history(connection: &mut SqliteConnection) -> Result<(), sqlx::Error> {
@@ -48,6 +140,92 @@ async fn reconcile_history(connection: &mut SqliteConnection) -> Result<(), sqlx
 mod tests {
     use super::*;
     use sqlx::migrate::Migrate;
+    use sqlx::Connection;
+
+    fn fixture_dir(name: &str) -> std::path::PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "kerno-storage-{name}-{}-{nonce}",
+            std::process::id(),
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn unreadable_database_is_not_replaced_and_can_be_retried() {
+        tauri::async_runtime::block_on(async {
+            let dir = fixture_dir("unreadable");
+            let path = dir.join(DATABASE_FILE);
+            let broken = b"Kerno test fixture: not an SQLite database";
+            std::fs::write(&path, broken).unwrap();
+
+            for _ in 0..2 {
+                assert!(open_database(&path).await.is_err());
+                assert_eq!(std::fs::read(&path).unwrap().as_slice(), broken);
+            }
+
+            // Only replace the disposable test fixture, never a user's database.
+            std::fs::remove_file(&path).unwrap();
+            let pool = open_database(&path).await.unwrap();
+            let versions: Vec<i64> = sqlx::query_scalar(
+                "SELECT version FROM _sqlx_migrations WHERE success ORDER BY version",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(versions, vec![1, 2, 3, 4, 5, 6]);
+            sqlx::query(
+                "INSERT INTO courses (id, title, created_at)
+                 VALUES ('course-test', 'Preserve me', '2026-01-01')",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+
+            let pool = open_database(&path).await.unwrap();
+            let title: String =
+                sqlx::query_scalar("SELECT title FROM courses WHERE id = 'course-test'")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(title, "Preserve me");
+            pool.close().await;
+            std::fs::remove_dir_all(&dir).unwrap();
+        });
+    }
+
+    #[test]
+    fn retries_migrations_after_a_schema_error() {
+        tauri::async_runtime::block_on(async {
+            let dir = fixture_dir("migration-retry");
+            let path = dir.join(DATABASE_FILE);
+            let options = SqliteConnectOptions::new().filename(&path).create_if_missing(true);
+            let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
+            // The first migration expects to create this table itself.
+            sqlx::query("CREATE TABLE settings (legacy_value TEXT)")
+                .execute(&mut connection).await.unwrap();
+            connection.close().await.unwrap();
+
+            assert!(open_database(&path).await.is_err());
+            assert!(open_database(&path).await.is_err());
+            let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
+            // Fix the conflict in the disposable fixture, then retry the same file.
+            sqlx::query("ALTER TABLE settings RENAME TO settings_backup")
+                .execute(&mut connection).await.unwrap();
+            connection.close().await.unwrap();
+            let pool = open_database(&path).await.unwrap();
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM courses")
+                .fetch_one(&pool).await.unwrap();
+            assert_eq!(count, 0);
+            pool.close().await;
+            std::fs::remove_dir_all(&dir).unwrap();
+        });
+    }
 
     #[test]
     fn both_version_five_histories_keep_their_applied_sql() {
