@@ -1,3 +1,4 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import CalendarDays from "lucide-react/icons/calendar-days";
 import FolderOpen from "lucide-react/icons/folder-open";
 import GraduationCap from "lucide-react/icons/graduation-cap";
@@ -410,7 +411,8 @@ function StorageRecovery() {
         <img className="brand-mark" src={appIcon} width={32} height={32} alt="" />
         Kerno
       </h1>
-      <p role="alert">Не удалось открыть хранилище обучения.</p>
+      <p role="alert">Не удалось открыть хранилище обучения. База не была сброшена.</p>
+      <p className="text-sm text-muted">Можно повторить попытку или открыть демоурок без сохранения прогресса.</p>
       <div className="flex flex-wrap gap-(--space-6)">
         <Button type="button" onClick={() => { void start(); }}>Повторить</Button>
         <Button asChild variant="outline"><a href="#/demo">Открыть демоурок</a></Button>
@@ -427,6 +429,7 @@ async function start() {
     </p>,
   );
   try {
+    if (isTauri()) await invoke("initialize_storage");
     await initializeCourses((course) => openPlannedLearning(course, course.plan));
     root.render(<App />);
   } catch (error) {
